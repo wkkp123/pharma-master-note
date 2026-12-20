@@ -615,6 +615,10 @@ html, body {
 .matrix-table th.col-km { background: var(--km-bg); color: var(--km-primary); width: 31%; }
 .matrix-table th.col-prev { background: var(--prev-bg); color: var(--prev-primary); width: 23%; }
 
+.matrix-table.matrix-3col th.col-pharm { width: 36%; }
+.matrix-table.matrix-3col th.col-km { width: 38%; }
+.matrix-table.matrix-3col th.col-prev { width: 26%; }
+
 .matrix-table td {
   padding: 9px 11px;
   border-bottom: 1px solid var(--border);

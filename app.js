@@ -351,14 +351,17 @@
     let bodyHtml = "";
 
     if (item.type === "integrated") {
-      bodyHtml += `<div class="summary-box">${escapeHtml(item.summary)}</div>`;
+      if (item.summary) {
+        bodyHtml += `<div class="summary-box">${escapeHtml(item.summary)}</div>`;
+      }
       if (item.matrix && item.matrix.length) {
+        const singleRow = item.matrix.length === 1;
         bodyHtml += `
           <div class="matrix-wrap blindable-mech">
-            <table class="matrix-table">
+            <table class="matrix-table ${singleRow ? "matrix-3col" : ""}">
               <thead>
                 <tr>
-                  <th class="col-axis">핵심 기전 축</th>
+                  ${singleRow ? "" : '<th class="col-axis">핵심 기전 축</th>'}
                   <th class="col-pharm">💊 약물학 (서양약물·기전)</th>
                   <th class="col-km">🌿 한방약리학 (약재·성분·기전)</th>
                   <th class="col-prev">🛡️ 예방약학 (독성·대사·건기식)</th>
@@ -369,7 +372,7 @@
                   .map(
                     (row) => `
                   <tr>
-                    <td class="cell-axis">${escapeHtml(row.axis)}</td>
+                    ${singleRow ? "" : `<td class="cell-axis">${escapeHtml(row.axis)}</td>`}
                     <td>${formatReadableList(row.pharm)}</td>
                     <td>${formatReadableList(row.km)}</td>
                     <td>${formatReadableList(row.prev)}</td>
