@@ -414,6 +414,26 @@
       }
     } else {
       bodyHtml += `<div class="summary-box blindable-mech">${formatReadableList(item.summary)}</div>`;
+      if (item.mnemonics && item.mnemonics.length) {
+        bodyHtml += `
+          <div class="pharm-mnem-box">
+            <div class="pharm-mnem-header">💡 핵심 약물 정리 & 내 암기법 (${item.mnemonics.length})</div>
+            <ul class="pharm-mnem-list">
+              ${item.mnemonics
+                .map(
+                  (m) => `
+                <li>
+                  <div class="pm-line">
+                    <strong class="pm-drug">${escapeHtml(m.drug)}</strong>
+                    <span class="pm-note">— ${escapeHtml(m.note)}</span>
+                  </div>
+                  ${m.tip ? `<div class="pm-tip blindable-answer">💡 ${escapeHtml(m.tip)}</div>` : ""}
+                </li>`
+                )
+                .join("")}
+            </ul>
+          </div>`;
+      }
     }
 
     bodyHtml += renderCrossLinks(item.links);

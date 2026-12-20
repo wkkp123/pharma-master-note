@@ -715,6 +715,59 @@ html, body {
   font-weight: 600;
 }
 
+/* Pharmacology Personal Mnemonics & Key Drug Notes Box */
+.pharm-mnem-box {
+  background: #fffdf5;
+  border: 1px solid #f3dc93;
+  border-radius: var(--radius-md);
+  padding: 11px 14px;
+  margin: 10px 0 4px;
+}
+
+.pharm-mnem-header {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #92400e;
+  margin-bottom: 8px;
+}
+
+.pharm-mnem-list {
+  margin: 0;
+  padding-left: 17px;
+  list-style: disc;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.pharm-mnem-list > li {
+  line-height: 1.52;
+}
+
+.pm-line {
+  font-size: 13.4px;
+}
+
+.pm-drug {
+  color: #1e293b;
+  font-weight: 800;
+}
+
+.pm-note {
+  color: #475569;
+}
+
+.pm-tip {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #9a3412;
+  background: #fef3c7;
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 5px;
+}
+
 /* Cross-Subject Link Chips */
 .cross-links-box {
   margin-top: 12px;
