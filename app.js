@@ -25,6 +25,7 @@
 
   const $ = (id) => document.getElementById(id);
 
+  // Build fast ID -> item index
   const ITEM_MAP = new Map();
   function indexItems() {
     [...DATA.integrated, ...DATA.pharmacology, ...DATA.km_herbs, ...DATA.preventive].forEach((item) => {
@@ -83,9 +84,7 @@
       .replace(/"/g, "&quot;");
   }
 
-  // ---- Visual Readability Formatters ----
-
-  // Split top-level comma/semicolon items respecting parentheses
+  // Split string by delimiters only at top-level (outside parentheses)
   function splitTopLevel(str, delimiters = [",", ";"]) {
     const out = [];
     let cur = "";
@@ -105,59 +104,10 @@
     return out;
   }
 
-  // Highlight arrows and key mechanism tokens inside escaped HTML
-  function enhanceInline(text) {
-    let html = escapeHtml(text);
-    // Highlight arrows nicely
-    html = html.replace(/→/g, '<span class="inline-arrow">→</span>');
-    html = html.replace(/↔/g, '<span class="inline-arrow">↔</span>');
-    // Highlight "주의: ..." warnings
-    html = html.replace(/(주의:[^<\n]+)/g, '<span class="inline-caution">⚠️ $1</span>');
-    // Highlight key targets / biomarkers / receptors
-    html = html.replace(
-      /\b(GABA|NMDA|AChE|COX-1|COX-2|NF-κB|iNOS|TNF-α|IL-6|IL-1β|CYP450|CYP3A4|CYP2D6|CYP2C9|CYP1A2|CYP4B1|CYP2E1|SGLT2|DPP-4|GLP-1|PPAR-γ|PPAR-α|NOAEL|LOAEL|LD50|ED50|EC50|Emax|NAPQI|GST|GSH-Px|GSH|SOD|Catalase|Ames test|Warfarin|Heparin|Aspirin|Digoxin|Atropine|Spironolactone|Cimetidine|Metformin|Propranolol|Ephedrine|Asarone|Gastrodin|Berberine|Glycyrrhizin|Amygdalin|Paraquat|4-Ipomeanol|Dantrolene|Ethosuximide|Carbidopa|Levodopa|Ciprofloxacin|Chloramphenicol|DNA gyrase|Na⁺\/K⁺-ATPase|H⁺\/K⁺-ATPase|Proton pump|5α-reductase|β-1,3-glucan|β-glucosidase)\b/g,
-      '<code class="kw-token">$1</code>'
-    );
-    return html;
-  }
-
-  // Format a single bullet point: if "Term(Detail)" -> bold Term + subtle detail
-  function formatPointItem(rawItem) {
-    const trimmed = rawItem.replace(/^\.\s*/, "").replace(/\.$/, "").trim();
-    if (!trimmed) return "";
-
-    // Pattern: "Term(detail)" or "Term (detail)"
-    const m = trimmed.match(/^([^(]{1,36}?)\s*\((.+)\)(.*)$/);
-    if (m) {
-      const head = m[1].trim();
-      const inner = m[2].trim();
-      const tail = m[3].trim();
-      return `
-        <div class="pt-row">
-          <span class="pt-head">${enhanceInline(head)}</span>
-          <span class="pt-detail">${enhanceInline(inner)}${tail ? " " + enhanceInline(tail) : ""}</span>
-        </div>`;
-    }
-
-    // Pattern: "Label: content"
-    const cIdx = trimmed.indexOf(":");
-    if (cIdx > 0 && cIdx < 24) {
-      const head = trimmed.slice(0, cIdx).trim();
-      const body = trimmed.slice(cIdx + 1).trim();
-      return `
-        <div class="pt-row">
-          <span class="pt-head">${enhanceInline(head)}</span>
-          <span class="pt-detail">${enhanceInline(body)}</span>
-        </div>`;
-    }
-
-    return `<div class="pt-row pt-plain">${enhanceInline(trimmed)}</div>`;
-  }
-
-  // Turn a dense summary string into structured visual mini-blocks
-  function renderStructuredSummary(text) {
+  // Format dense text into clean, easy-to-read indented bullet list (no noisy boxes/badges)
+  function formatReadableList(text) {
     if (!text) return "";
-    // Split into sentences/sections by ". " or " / " outside parentheses
+    // Split major sections by ". " or " / " outside parentheses
     const sections = [];
     let cur = "";
     let depth = 0;
@@ -168,67 +118,57 @@
       if (depth === 0 && ch === "." && (i === text.length - 1 || text[i + 1] === " ")) {
         if (cur.trim()) sections.push(cur.trim());
         cur = "";
+      } else if (depth === 0 && text.slice(i, i + 3) === " / ") {
+        if (cur.trim()) sections.push(cur.trim());
+        cur = "";
+        i += 2;
       } else {
         cur += ch;
       }
     }
     if (cur.trim()) sections.push(cur.trim());
 
-    const blocksHtml = sections
+    return sections
       .map((sec) => {
-        // Check if section has a leading "Title: ..." before top-level items
-        let secTitle = "";
+        let heading = "";
         let body = sec;
-        const colonIdx = sec.indexOf(":");
-        const firstParen = sec.indexOf("(");
-        if (colonIdx > 0 && colonIdx < 22 && (firstParen === -1 || colonIdx < firstParen)) {
-          secTitle = sec.slice(0, colonIdx).trim();
-          body = sec.slice(colonIdx + 1).trim();
+        const cIdx = sec.indexOf(":");
+        const pIdx = sec.indexOf("(");
+        if (cIdx > 0 && cIdx < 20 && (pIdx === -1 || cIdx < pIdx)) {
+          heading = sec.slice(0, cIdx).trim();
+          body = sec.slice(cIdx + 1).trim();
         }
         const items = splitTopLevel(body, [",", ";"]);
-        if (items.length <= 1 && !secTitle) {
-          return `<div class="summary-block single-block">${formatPointItem(sec)}</div>`;
-        }
-        return `
-          <div class="summary-block">
-            ${secTitle ? `<div class="summary-block-title">${escapeHtml(secTitle)}</div>` : ""}
-            <div class="summary-points">
-              ${items.map(formatPointItem).join("")}
-            </div>
-          </div>`;
+        const liHtml = items
+          .map((raw) => {
+            const t = raw.replace(/\.$/, "").trim();
+            const m = t.match(/^([^(]{1,40}?)\s*\((.+)\)(.*)$/);
+            if (m) {
+              const term = m[1].trim();
+              const inner = m[2].trim();
+              const tail = m[3].trim();
+              const subParts = splitTopLevel(inner, [",", ";"]);
+              if (subParts.length >= 2) {
+                return `<li><strong class="clean-term">${escapeHtml(term)}</strong>${tail ? " " + escapeHtml(tail) : ""}<ul class="clean-sublist">${subParts
+                  .map((sp) => `<li>${escapeHtml(sp)}</li>`)
+                  .join("")}</ul></li>`;
+              }
+              return `<li><strong class="clean-term">${escapeHtml(term)}</strong><span class="clean-inline-desc"> — ${escapeHtml(inner)}${tail ? " " + escapeHtml(tail) : ""}</span></li>`;
+            }
+            return `<li>${escapeHtml(t)}</li>`;
+          })
+          .join("");
+
+        return `${heading ? `<div class="clean-sec-heading">${escapeHtml(heading)}</div>` : ""}<ul class="clean-list">${liHtml}</ul>`;
       })
       .join("");
-
-    return `<div class="structured-summary-grid">${blocksHtml}</div>`;
   }
 
-  // Render cell content inside integrated compare cards as scannable bullet rows
-  function renderCompareBullets(text) {
-    if (!text) return "";
-    // Split by " / " first for major sub-groups, then top-level commas/semicolons
-    const majorParts = text.split(/\s+\/\s+/);
-    return majorParts
-      .map((part) => {
-        const items = splitTopLevel(part, [",", ";"]);
-        return `<div class="cmp-group">${items.map(formatPointItem).join("")}</div>`;
-      })
-      .join('<div class="cmp-divider"></div>');
-  }
-
-  // Format question HTML: extract source badge [24 국시] and break choices ①②③④⑤ cleanly
   function formatQuestionHtml(html) {
     let s = String(html || "").trim();
-    let badgeHtml = "";
-    const srcMatch = s.match(/^(\[[^\]]+\])\s*(?:<br\s*\/?>)?\s*/i);
-    if (srcMatch) {
-      badgeHtml = `<span class="q-source-badge">${escapeHtml(srcMatch[1])}</span> `;
-      s = s.slice(srcMatch[0].length);
-    }
-    // Insert clean line breaks before circled choice numbers ① ② ③ ④ ⑤ if inline
-    s = s.replace(/\s*([①②③④⑤])\s*/g, '<br><span class="q-choice-num">$1</span> ');
-    // Clean leading <br>
+    s = s.replace(/\s*([①②③④⑤])\s*/g, "<br>$1 ");
     s = s.replace(/^(<br\s*\/?>)+/i, "");
-    return badgeHtml + s;
+    return s;
   }
 
   function updateCounts() {
@@ -330,9 +270,9 @@
   function renderCrossLinks(links) {
     if (!links) return "";
     const groups = [
-      { key: "pharm", label: "💊 약물학", cls: "chip-pharm" },
-      { key: "km", label: "🌿 한방약리", cls: "chip-km" },
-      { key: "prev", label: "🛡️ 예방약학", cls: "chip-prev" },
+      { key: "pharm", label: "💊 약물학 연결", cls: "chip-pharm" },
+      { key: "km", label: "🌿 한방약리 연결", cls: "chip-km" },
+      { key: "prev", label: "🛡️ 예방약학 연결", cls: "chip-prev" },
     ];
     const rows = groups
       .map((g) => {
@@ -345,7 +285,7 @@
               ${ids
                 .map((id) => {
                   const target = ITEM_MAP.get(id);
-                  const shortName = target.name.length > 30 ? target.name.slice(0, 30) + "…" : target.name;
+                  const shortName = target.name.length > 34 ? target.name.slice(0, 34) + "…" : target.name;
                   return `<button class="entity-chip ${g.cls}" data-peek-id="${escapeHtml(id)}">${escapeHtml(shortName)}</button>`;
                 })
                 .join("")}
@@ -362,6 +302,7 @@
     const qs = item.questions || [];
     if (!qs.length) return "";
 
+    // If global search matches inside questions, auto-expand & filter relevant questions when many
     let filteredQs = qs;
     let autoOpen = allQsExpanded;
     if (currentQuery && !isPeek) {
@@ -377,7 +318,7 @@
     return `
       <div class="qbank-section">
         <button class="qbank-toggle" data-qtoggle="${escapeHtml(qListId)}">
-          <span>📝 관련 기출 · 내신 문항 <span class="q-count-pill">${filteredQs.length}${filteredQs.length !== qs.length ? ` / ${qs.length}` : ""}</span></span>
+          <span>📝 관련 기출 · 내신 문항 (${filteredQs.length}${filteredQs.length !== qs.length ? ` / 전체 ${qs.length}` : ""}문항)</span>
           <span class="q-chevron">${autoOpen ? "▲ 접기" : "▼ 펼치기"}</span>
         </button>
         <div class="qbank-list ${autoOpen ? "" : "hidden"}" id="${escapeHtml(qListId)}">
@@ -385,8 +326,8 @@
             .map(
               (q, i) => `
             <div class="q-item">
-              <div class="q-front"><span class="q-idx">Q${i + 1}</span> ${formatQuestionHtml(q.q)}</div>
-              <div class="q-back blindable-answer"><span class="q-ans-tag">정답</span> ${q.a}</div>
+              <div class="q-front"><strong>Q${i + 1}.</strong> ${formatQuestionHtml(q.q)}</div>
+              <div class="q-back blindable-answer"><strong>정답/해설:</strong> ${q.a}</div>
             </div>`
             )
             .join("")}
@@ -410,77 +351,57 @@
     let bodyHtml = "";
 
     if (item.type === "integrated") {
-      bodyHtml += `<div class="lead-summary">${escapeHtml(item.summary)}</div>`;
-
+      bodyHtml += `<div class="summary-box">${escapeHtml(item.summary)}</div>`;
       if (item.matrix && item.matrix.length) {
         bodyHtml += `
-          <div class="compare-axis-stack blindable-mech">
-            ${item.matrix
-              .map(
-                (row) => `
-              <div class="compare-axis-card">
-                <div class="compare-axis-header">⚡ ${escapeHtml(row.axis)}</div>
-                <div class="compare-two-col">
-                  <div class="cmp-col cmp-col-pharm">
-                    <div class="cmp-col-title">💊 약물학 (서양약물 · 기전)</div>
-                    <div class="cmp-col-body">${renderCompareBullets(row.pharm)}</div>
-                  </div>
-                  <div class="cmp-col cmp-col-km">
-                    <div class="cmp-col-title">🌿 한방약리학 (약재 · 성분 · 기전)</div>
-                    <div class="cmp-col-body">${renderCompareBullets(row.km)}</div>
-                  </div>
-                </div>
-                <div class="cmp-prev-strip">
-                  <span class="cmp-prev-label">🛡️ 예방약학 연결</span>
-                  <div class="cmp-prev-body">${renderCompareBullets(row.prev)}</div>
-                </div>
-              </div>`
-              )
-              .join("")}
+          <div class="matrix-wrap blindable-mech">
+            <table class="matrix-table">
+              <thead>
+                <tr>
+                  <th class="col-axis">핵심 기전 축</th>
+                  <th class="col-pharm">💊 약물학 (서양약물·기전)</th>
+                  <th class="col-km">🌿 한방약리학 (약재·성분·기전)</th>
+                  <th class="col-prev">🛡️ 예방약학 (독성·대사·건기식)</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${item.matrix
+                  .map(
+                    (row) => `
+                  <tr>
+                    <td class="cell-axis">${escapeHtml(row.axis)}</td>
+                    <td>${formatReadableList(row.pharm)}</td>
+                    <td>${formatReadableList(row.km)}</td>
+                    <td>${formatReadableList(row.prev)}</td>
+                  </tr>`
+                  )
+                  .join("")}
+              </tbody>
+            </table>
           </div>`;
       }
-
       if (item.warnings && item.warnings.length) {
         bodyHtml += `
           <div class="warning-box">
             <div class="warning-box-title">⚠️ 시험 빈출 교차 포인트 & 상호작용 경고</div>
-            <div class="warning-list">
-              ${item.warnings.map((w) => `<div class="warning-item">${enhanceInline(w)}</div>`).join("")}
-            </div>
+            ${item.warnings.map((w) => `<div class="warning-item">${escapeHtml(w)}</div>`).join("")}
           </div>`;
       }
-
       if (item.mnemonic) {
-        const tips = item.mnemonic.split(/\s*\/\s*/).filter(Boolean);
-        bodyHtml += `
-          <div class="mnemonic-box blindable-answer">
-            <div class="mnemonic-title">💡 통합 암기 팁</div>
-            <div class="mnemonic-chips">
-              ${tips.map((t) => `<span class="mnemonic-chip">${enhanceInline(t)}</span>`).join("")}
-            </div>
-          </div>`;
+        bodyHtml += `<div class="mnemonic-box blindable-answer">💡 통합 암기 팁: ${escapeHtml(item.mnemonic)}</div>`;
       }
     } else if (item.type === "km") {
       if (item.constituents) {
-        const pills = splitTopLevel(item.constituents, [",", "·"]);
-        bodyHtml += `
-          <div class="constituent-wrap blindable-mech">
-            <span class="constituent-label">🧪 주성분</span>
-            <div class="constituent-pills">
-              ${pills.map((p) => `<span class="constituent-pill">${escapeHtml(p)}</span>`).join("")}
-            </div>
-          </div>`;
+        bodyHtml += `<div class="constituent-bar blindable-mech">🧪 주성분 · 키워드: ${escapeHtml(item.constituents)}</div>`;
       }
       if (item.mechanisms && item.mechanisms.length) {
         bodyHtml += `
-          <div class="mech-cards blindable-mech">
-            ${item.mechanisms
-              .map((m) => `<div class="mech-row"><span class="mech-dot"></span><span>${enhanceInline(m)}</span></div>`)
-              .join("")}
-          </div>`;
+          <ul class="mech-list blindable-mech">
+            ${item.mechanisms.map((m) => `<li>${escapeHtml(m)}</li>`).join("")}
+          </ul>`;
       }
     } else {
-      bodyHtml += `<div class="blindable-mech">${renderStructuredSummary(item.summary)}</div>`;
+      bodyHtml += `<div class="summary-box blindable-mech">${formatReadableList(item.summary)}</div>`;
     }
 
     bodyHtml += renderCrossLinks(item.links);
@@ -562,9 +483,6 @@
       `${tabNames[currentTab] || ""} › ${currentCat === "ALL" ? "전체" : currentCat} (${items.length}개)`;
 
     const container = $("cardsContainer");
-    // Use 2-column grid for compact herb cards when viewing km_herbs!
-    container.classList.toggle("herb-grid-mode", currentTab === "km_herbs");
-
     if (!items.length) {
       container.innerHTML = `<div class="empty-state">조건에 맞는 항목이 없습니다. 검색어나 필터를 초기화해 보세요.</div>`;
       return;
