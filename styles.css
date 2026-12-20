@@ -450,8 +450,15 @@ html, body {
 .cards-container {
   display: flex;
   flex-direction: column;
+  gap: 18px;
+  max-width: 1180px;
+}
+
+.cards-container.herb-grid-mode {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
   gap: 16px;
-  max-width: 1120px;
+  align-items: start;
 }
 
 /* Concept Card */
@@ -554,113 +561,390 @@ html, body {
   color: #92400e;
 }
 
-/* Summary / Mechanism / Constituents */
-.summary-box {
-  background: var(--bg-subtle);
-  border-radius: var(--radius-md);
-  padding: 11px 14px;
-  margin-bottom: 12px;
-  color: var(--text-main);
-  font-size: 14px;
+/* Visual Readability Components */
+.lead-summary {
+  background: #f8fafc;
+  border-left: 3px solid var(--int-primary);
+  border-radius: 6px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  color: #334155;
+  font-size: 13.8px;
+  line-height: 1.65;
 }
 
-.constituent-bar {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--km-bg);
-  border: 1px solid var(--km-border);
-  color: var(--km-primary);
-  padding: 5px 11px;
-  border-radius: var(--radius-sm);
-  font-size: 13px;
+.inline-arrow {
+  color: var(--int-primary);
+  font-weight: 800;
+  margin: 0 2px;
+}
+
+.inline-caution {
+  display: inline-block;
+  background: #fff1f2;
+  color: #be123c;
+  border: 1px solid #fecdd3;
+  border-radius: 4px;
+  padding: 0 6px;
+  font-size: 12.5px;
   font-weight: 700;
-  margin-bottom: 10px;
+  margin-left: 4px;
 }
 
-.mech-list {
-  margin: 0 0 12px;
-  padding-left: 20px;
-}
-.mech-list li {
-  margin-bottom: 4px;
-  color: var(--text-main);
+.kw-token {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12.2px;
+  font-weight: 700;
+  background: #eef2ff;
+  color: #3730a3;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid #e0e7ff;
 }
 
-/* Integrated Comparison Matrix Table */
-.matrix-wrap {
-  overflow-x: auto;
-  margin: 12px 0;
-  border-radius: var(--radius-md);
+/* Structured Summary Grid (for Pharm & Prev cards) */
+.structured-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.summary-block {
+  background: #fafaf7;
   border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 11px 13px;
 }
 
-.matrix-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13.5px;
-  background: #fff;
+.summary-block.single-block {
+  grid-column: 1 / -1;
 }
 
-.matrix-table th {
-  text-align: left;
-  padding: 9px 11px;
+.summary-block-title {
   font-size: 12.5px;
   font-weight: 800;
-  border-bottom: 2px solid var(--border);
+  color: var(--int-primary);
+  margin-bottom: 7px;
+  padding-bottom: 5px;
+  border-bottom: 1px dashed var(--border);
 }
 
-.matrix-table th.col-axis { background: #f8fafc; color: #334155; width: 15%; }
-.matrix-table th.col-pharm { background: var(--pharm-bg); color: var(--pharm-primary); width: 31%; }
-.matrix-table th.col-km { background: var(--km-bg); color: var(--km-primary); width: 31%; }
-.matrix-table th.col-prev { background: var(--prev-bg); color: var(--prev-primary); width: 23%; }
-
-.matrix-table td {
-  padding: 9px 11px;
-  border-bottom: 1px solid var(--border);
-  vertical-align: top;
-  line-height: 1.55;
+.summary-points {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
-.matrix-table tr:last-child td { border-bottom: none; }
-.matrix-table td.cell-axis {
-  font-weight: 700;
-  background: #fafaf8;
+.pt-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 8px;
+  background: #ffffff;
+  border: 1px solid #eceae2;
+  border-radius: 6px;
+  font-size: 13.3px;
+  line-height: 1.5;
+}
+
+.pt-head {
+  font-weight: 800;
+  color: #0f172a;
+  font-size: 13.2px;
+}
+
+.pt-detail {
+  color: #475569;
+  font-size: 13px;
+}
+
+.pt-plain {
   color: #1e293b;
 }
 
-/* Warnings & Mnemonic Boxes */
+/* Integrated 2+1 Compare Cards */
+.compare-axis-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 12px 0;
+}
+
+.compare-axis-card {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.compare-axis-header {
+  background: #1e293b;
+  color: #f8fafc;
+  padding: 8px 14px;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: -0.1px;
+}
+
+.compare-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--border);
+}
+
+.cmp-col {
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cmp-col-pharm {
+  background: #f8fbff;
+  border-right: 1px solid var(--border);
+}
+
+.cmp-col-km {
+  background: #f7fcf9;
+}
+
+.cmp-col-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+}
+.cmp-col-pharm .cmp-col-title { color: var(--pharm-primary); }
+.cmp-col-km .cmp-col-title { color: var(--km-primary); }
+
+.cmp-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cmp-divider {
+  height: 1px;
+  background: repeating-linear-gradient(to right, var(--border-strong) 0 4px, transparent 4px 8px);
+  margin: 6px 0;
+}
+
+.cmp-prev-strip {
+  background: #fffdf4;
+  padding: 9px 13px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.cmp-prev-label {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--prev-primary);
+  background: var(--prev-bg);
+  border: 1px solid var(--prev-border);
+  padding: 3px 8px;
+  border-radius: 99px;
+  margin-top: 2px;
+}
+
+.cmp-prev-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* Herb Constituent Pills & Mechanism Cards */
+.constituent-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.constituent-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--km-primary);
+  padding-top: 3px;
+  flex-shrink: 0;
+}
+
+.constituent-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  flex: 1;
+}
+
+.constituent-pill {
+  background: var(--km-bg);
+  color: var(--km-primary);
+  border: 1px solid var(--km-border);
+  padding: 2px 9px;
+  border-radius: 99px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.mech-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.mech-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: #fafaf8;
+  border: 1px solid #eceae2;
+  border-radius: 7px;
+  padding: 7px 10px;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.mech-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--km-primary);
+  margin-top: 8px;
+  flex-shrink: 0;
+}
+
+/* Warnings & Mnemonic Chips */
 .warning-box {
   background: var(--warn-bg);
   border: 1px solid var(--warn-border);
   border-radius: var(--radius-md);
-  padding: 10px 14px;
-  margin: 10px 0;
+  padding: 11px 14px;
+  margin: 12px 0;
 }
 
 .warning-box-title {
   font-size: 12.5px;
   font-weight: 800;
   color: var(--warn-primary);
-  margin-bottom: 5px;
+  margin-bottom: 7px;
+}
+
+.warning-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .warning-item {
-  font-size: 13.5px;
+  background: #ffffff;
+  border: 1px solid #ffe4e6;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 13.3px;
   color: #881337;
-  margin-bottom: 4px;
+  line-height: 1.5;
 }
-.warning-item:last-child { margin-bottom: 0; }
 
 .mnemonic-box {
   background: var(--mnemonic-bg);
   border: 1px solid var(--mnemonic-border);
   border-radius: var(--radius-md);
-  padding: 10px 14px;
+  padding: 11px 14px;
   margin: 10px 0;
-  font-size: 13.5px;
+}
+
+.mnemonic-title {
+  font-size: 12.5px;
+  font-weight: 800;
   color: var(--mnemonic-accent);
-  font-weight: 600;
+  margin-bottom: 7px;
+}
+
+.mnemonic-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mnemonic-chip {
+  background: #ffffff;
+  border: 1px solid #f5d67b;
+  color: #78350f;
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Question Formatting Upgrades */
+.q-count-pill {
+  display: inline-block;
+  background: #e2e8f0;
+  color: #1e293b;
+  font-size: 11.5px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  margin-left: 4px;
+}
+
+.q-idx {
+  display: inline-block;
+  background: #1e293b;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 4px;
+  margin-right: 4px;
+}
+
+.q-source-badge {
+  display: inline-block;
+  background: #eef2ff;
+  color: #4338ca;
+  border: 1px solid #c7d2fe;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 0 6px;
+  border-radius: 4px;
+  margin-right: 4px;
+}
+
+.q-choice-num {
+  display: inline-block;
+  font-weight: 800;
+  color: #334155;
+  margin-top: 3px;
+}
+
+.q-ans-tag {
+  display: inline-block;
+  background: #16a34a;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 4px;
+  margin-right: 5px;
+}
+
+@media (max-width: 820px) {
+  .compare-two-col {
+    grid-template-columns: 1fr;
+  }
+  .cmp-col-pharm {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .cards-container.herb-grid-mode {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Cross-Subject Link Chips */
