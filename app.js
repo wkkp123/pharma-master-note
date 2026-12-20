@@ -1,0 +1,599 @@
+(() => {
+  const DATA = window.MASTER_DATA || {
+    integrated: [],
+    pharmacology: [],
+    km_herbs: [],
+    preventive: [],
+    meta: {},
+  };
+  const STORAGE_KEY = "pharma_master_note_state_v1";
+
+  const defaultState = {
+    checks: {},
+    memos: {},
+    labels: { 1: "체크 1", 2: "체크 2", 3: "체크 3" },
+  };
+
+  let saved = loadState();
+  let currentTab = "integrated";
+  let currentCat = "ALL";
+  let currentChkFilter = "all";
+  let currentQuery = "";
+  let currentSort = "order";
+  let allQsExpanded = false;
+  let peekHistory = [];
+
+  const $ = (id) => document.getElementById(id);
+
+  // Build fast ID -> item index
+  const ITEM_MAP = new Map();
+  function indexItems() {
+    [...DATA.integrated, ...DATA.pharmacology, ...DATA.km_herbs, ...DATA.preventive].forEach((item) => {
+      ITEM_MAP.set(item.id, item);
+    });
+  }
+  indexItems();
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return structuredClone(defaultState);
+      const parsed = JSON.parse(raw);
+      return {
+        checks: parsed.checks || {},
+        memos: parsed.memos || {},
+        labels: { ...defaultState.labels, ...(parsed.labels || {}) },
+      };
+    } catch {
+      return structuredClone(defaultState);
+    }
+  }
+
+  function saveState() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    updateCounts();
+  }
+
+  function getAllItems() {
+    return [...DATA.integrated, ...DATA.pharmacology, ...DATA.km_herbs, ...DATA.preventive];
+  }
+
+  function findItemById(id) {
+    return ITEM_MAP.get(id);
+  }
+
+  function getChecks(id) {
+    return saved.checks[id] || [];
+  }
+
+  function toggleCheck(id, num) {
+    const arr = new Set(getChecks(id));
+    if (arr.has(num)) arr.delete(num);
+    else arr.add(num);
+    saved.checks[id] = [...arr].sort();
+    if (saved.checks[id].length === 0) delete saved.checks[id];
+    saveState();
+    render();
+  }
+
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function updateCounts() {
+    $("countIntegrated").textContent = DATA.integrated.length;
+    $("countPharm").textContent = DATA.pharmacology.length;
+    $("countKm").textContent = DATA.km_herbs.length;
+    $("countPrev").textContent = DATA.preventive.length;
+
+    let c1 = 0, c2 = 0, c3 = 0, any = 0;
+    for (const id of Object.keys(saved.checks)) {
+      const arr = saved.checks[id];
+      if (arr.length) any++;
+      if (arr.includes(1)) c1++;
+      if (arr.includes(2)) c2++;
+      if (arr.includes(3)) c3++;
+    }
+    $("countChecked").textContent = any;
+    $("filterCnt1").textContent = c1;
+    $("filterCnt2").textContent = c2;
+    $("filterCnt3").textContent = c3;
+
+    const m = DATA.meta || {};
+    $("statsSubtitle").textContent =
+      `통합 ${DATA.integrated.length} · 약물학 ${m.total_pharm_qs || 0}문항 · 한방약리 ${DATA.km_herbs.length}카드(${m.total_km_qs || 0}문항) · 예방약학 ${m.total_prev_qs || 0}문항`;
+
+    [1, 2, 3].forEach((n) => {
+      document.querySelectorAll(`[data-label-for="${n}"]`).forEach((el) => {
+        el.textContent = saved.labels[n] || `체크 ${n}`;
+      });
+    });
+  }
+
+  function getBaseList() {
+    if (currentTab === "integrated") return DATA.integrated;
+    if (currentTab === "pharmacology") return DATA.pharmacology;
+    if (currentTab === "km_herbs") return DATA.km_herbs;
+    if (currentTab === "preventive") return DATA.preventive;
+    if (currentTab === "checked") return getAllItems().filter((x) => getChecks(x.id).length > 0);
+    return [];
+  }
+
+  function renderSidebar() {
+    const listEl = $("categoryList");
+    const base = getBaseList();
+    const catCounts = new Map();
+    base.forEach((item) => {
+      const cat = item.category || "기타";
+      catCounts.set(cat, (catCounts.get(cat) || 0) + 1);
+    });
+
+    const html = [
+      `<button class="cat-item ${currentCat === "ALL" ? "active" : ""}" data-cat="ALL">
+        <span>전체 보기</span><span class="cat-badge">${base.length}</span>
+      </button>`,
+      ...[...catCounts.entries()].map(
+        ([cat, cnt]) => `
+        <button class="cat-item ${currentCat === cat ? "active" : ""}" data-cat="${escapeHtml(cat)}">
+          <span>${escapeHtml(cat)}</span><span class="cat-badge">${cnt}</span>
+        </button>`
+      ),
+    ].join("");
+
+    listEl.innerHTML = html;
+    listEl.querySelectorAll(".cat-item").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentCat = btn.dataset.cat;
+        render();
+      });
+    });
+  }
+
+  function filterAndSort(items) {
+    let out = items.filter((item) => {
+      if (currentCat !== "ALL" && (item.category || "기타") !== currentCat) return false;
+      const chks = getChecks(item.id);
+      if (currentChkFilter === "1" && !chks.includes(1)) return false;
+      if (currentChkFilter === "2" && !chks.includes(2)) return false;
+      if (currentChkFilter === "3" && !chks.includes(3)) return false;
+      if (currentChkFilter === "any" && chks.length === 0) return false;
+      if (currentChkFilter === "none" && chks.length > 0) return false;
+
+      if (currentQuery) {
+        const hay = JSON.stringify(item).toLowerCase();
+        if (!hay.includes(currentQuery.toLowerCase())) return false;
+      }
+      return true;
+    });
+
+    if (currentSort === "name") {
+      out = [...out].sort((a, b) => (a.name || "").localeCompare(b.name || "", "ko"));
+    } else if (currentSort === "qs_desc") {
+      out = [...out].sort((a, b) => ((b.questions || []).length) - ((a.questions || []).length));
+    } else if (currentSort === "checked_first") {
+      out = [...out].sort((a, b) => getChecks(b.id).length - getChecks(a.id).length);
+    }
+    return out;
+  }
+
+  function renderCrossLinks(links) {
+    if (!links) return "";
+    const groups = [
+      { key: "pharm", label: "💊 약물학 연결", cls: "chip-pharm" },
+      { key: "km", label: "🌿 한방약리 연결", cls: "chip-km" },
+      { key: "prev", label: "🛡️ 예방약학 연결", cls: "chip-prev" },
+    ];
+    const rows = groups
+      .map((g) => {
+        const ids = (links[g.key] || []).filter((id) => ITEM_MAP.has(id));
+        if (!ids.length) return "";
+        return `
+          <div class="link-row">
+            <span class="link-row-label">${g.label}</span>
+            <div class="chip-grid">
+              ${ids
+                .map((id) => {
+                  const target = ITEM_MAP.get(id);
+                  const shortName = target.name.length > 34 ? target.name.slice(0, 34) + "…" : target.name;
+                  return `<button class="entity-chip ${g.cls}" data-peek-id="${escapeHtml(id)}">${escapeHtml(shortName)}</button>`;
+                })
+                .join("")}
+            </div>
+          </div>`;
+      })
+      .filter(Boolean);
+
+    if (!rows.length) return "";
+    return `<div class="cross-links-box">${rows.join("")}</div>`;
+  }
+
+  function renderQuestionsAccordion(item, isPeek = false) {
+    const qs = item.questions || [];
+    if (!qs.length) return "";
+
+    // If global search matches inside questions, auto-expand & filter relevant questions when many
+    let filteredQs = qs;
+    let autoOpen = allQsExpanded;
+    if (currentQuery && !isPeek) {
+      const qLower = currentQuery.toLowerCase();
+      const hits = qs.filter((q) => (q.q + " " + q.a).toLowerCase().includes(qLower));
+      if (hits.length > 0) {
+        filteredQs = hits;
+        autoOpen = true;
+      }
+    }
+
+    const qListId = `qlist-${isPeek ? "peek-" : ""}${item.id}`;
+    return `
+      <div class="qbank-section">
+        <button class="qbank-toggle" data-qtoggle="${escapeHtml(qListId)}">
+          <span>📝 관련 기출 · 내신 문항 (${filteredQs.length}${filteredQs.length !== qs.length ? ` / 전체 ${qs.length}` : ""}문항)</span>
+          <span class="q-chevron">${autoOpen ? "▲ 접기" : "▼ 펼치기"}</span>
+        </button>
+        <div class="qbank-list ${autoOpen ? "" : "hidden"}" id="${escapeHtml(qListId)}">
+          ${filteredQs
+            .map(
+              (q, i) => `
+            <div class="q-item">
+              <div class="q-front"><strong>Q${i + 1}.</strong> ${q.q}</div>
+              <div class="q-back blindable-answer"><strong>정답/해설:</strong> ${q.a}</div>
+            </div>`
+            )
+            .join("")}
+        </div>
+      </div>`;
+  }
+
+  function renderCard(item, isPeek = false) {
+    const chks = getChecks(item.id);
+    const memo = saved.memos[item.id] || "";
+    const typeClass = `card-type-${item.type}`;
+    const badgeClass =
+      item.type === "integrated"
+        ? "badge-integrated"
+        : item.type === "pharm"
+        ? "badge-pharm"
+        : item.type === "km"
+        ? "badge-km"
+        : "badge-prev";
+
+    let bodyHtml = "";
+
+    if (item.type === "integrated") {
+      bodyHtml += `<div class="summary-box">${escapeHtml(item.summary)}</div>`;
+      if (item.matrix && item.matrix.length) {
+        bodyHtml += `
+          <div class="matrix-wrap blindable-mech">
+            <table class="matrix-table">
+              <thead>
+                <tr>
+                  <th class="col-axis">핵심 기전 축</th>
+                  <th class="col-pharm">💊 약물학 (서양약물·기전)</th>
+                  <th class="col-km">🌿 한방약리학 (약재·성분·기전)</th>
+                  <th class="col-prev">🛡️ 예방약학 (독성·대사·건기식)</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${item.matrix
+                  .map(
+                    (row) => `
+                  <tr>
+                    <td class="cell-axis">${escapeHtml(row.axis)}</td>
+                    <td>${escapeHtml(row.pharm)}</td>
+                    <td>${escapeHtml(row.km)}</td>
+                    <td>${escapeHtml(row.prev)}</td>
+                  </tr>`
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>`;
+      }
+      if (item.warnings && item.warnings.length) {
+        bodyHtml += `
+          <div class="warning-box">
+            <div class="warning-box-title">⚠️ 시험 빈출 교차 포인트 & 상호작용 경고</div>
+            ${item.warnings.map((w) => `<div class="warning-item">${escapeHtml(w)}</div>`).join("")}
+          </div>`;
+      }
+      if (item.mnemonic) {
+        bodyHtml += `<div class="mnemonic-box blindable-answer">💡 통합 암기 팁: ${escapeHtml(item.mnemonic)}</div>`;
+      }
+    } else if (item.type === "km") {
+      if (item.constituents) {
+        bodyHtml += `<div class="constituent-bar blindable-mech">🧪 주성분 · 키워드: ${escapeHtml(item.constituents)}</div>`;
+      }
+      if (item.mechanisms && item.mechanisms.length) {
+        bodyHtml += `
+          <ul class="mech-list blindable-mech">
+            ${item.mechanisms.map((m) => `<li>${escapeHtml(m)}</li>`).join("")}
+          </ul>`;
+      }
+    } else {
+      bodyHtml += `<div class="summary-box blindable-mech">${escapeHtml(item.summary)}</div>`;
+    }
+
+    bodyHtml += renderCrossLinks(item.links);
+    bodyHtml += renderQuestionsAccordion(item, isPeek);
+
+    return `
+      <article class="concept-card ${typeClass}" id="${isPeek ? "peek-" : ""}card-${escapeHtml(item.id)}">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h2 class="card-title blindable-title">${escapeHtml(item.name)}</h2>
+            <span class="badge ${badgeClass}">${escapeHtml(item.category || "")}</span>
+          </div>
+          <div class="card-check-group">
+            ${[1, 2, 3]
+              .map(
+                (n) => `
+              <button class="chk-btn ${chks.includes(n) ? "checked" : ""}"
+                data-chk-id="${escapeHtml(item.id)}"
+                data-num="${n}"
+                title="${escapeHtml(saved.labels[n])}">${n}</button>`
+              )
+              .join("")}
+            <button class="memo-toggle-btn ${memo ? "has-memo" : ""}" data-memo-toggle="${isPeek ? "peek-" : ""}${escapeHtml(item.id)}">📝 메모</button>
+          </div>
+        </div>
+        ${bodyHtml}
+        <div class="memo-box hidden" id="memo-box-${isPeek ? "peek-" : ""}${escapeHtml(item.id)}">
+          <textarea class="memo-textarea" data-memo-input="${escapeHtml(item.id)}" placeholder="나만의 암기법이나 메모를 입력하세요...">${escapeHtml(memo)}</textarea>
+        </div>
+      </article>`;
+  }
+
+  function bindCardEvents(rootEl) {
+    rootEl.querySelectorAll(".chk-btn").forEach((btn) => {
+      btn.addEventListener("click", () => toggleCheck(btn.dataset.chkId, Number(btn.dataset.num)));
+    });
+    rootEl.querySelectorAll("[data-memo-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const box = document.getElementById(`memo-box-${btn.dataset.memoToggle}`);
+        if (box) box.classList.toggle("hidden");
+      });
+    });
+    rootEl.querySelectorAll("[data-memo-input]").forEach((ta) => {
+      ta.addEventListener("input", () => {
+        const val = ta.value.trim();
+        if (val) saved.memos[ta.dataset.memoInput] = val;
+        else delete saved.memos[ta.dataset.memoInput];
+        saveState();
+      });
+    });
+    rootEl.querySelectorAll("[data-peek-id]").forEach((btn) => {
+      btn.addEventListener("click", () => openPeek(findItemById(btn.dataset.peekId)));
+    });
+    rootEl.querySelectorAll("[data-qtoggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const list = document.getElementById(btn.dataset.qtoggle);
+        if (!list) return;
+        const hidden = list.classList.toggle("hidden");
+        const chev = btn.querySelector(".q-chevron");
+        if (chev) chev.textContent = hidden ? "▼ 펼치기" : "▲ 접기";
+      });
+    });
+    rootEl.querySelectorAll(".blindable-mech, .blindable-answer, .blindable-title").forEach((el) => {
+      el.addEventListener("click", () => el.classList.toggle("revealed"));
+    });
+  }
+
+  function render() {
+    renderSidebar();
+    const items = filterAndSort(getBaseList());
+    const tabNames = {
+      integrated: "🔗 약리·약물 통합관",
+      pharmacology: "💊 약물학 개념관",
+      km_herbs: "🌿 한방약리 약재·개념관",
+      preventive: "🛡️ 예방약학 개념관",
+      checked: "🔖 체크 1·2·3 모아보기",
+    };
+    $("currentViewHeading").textContent =
+      `${tabNames[currentTab] || ""} › ${currentCat === "ALL" ? "전체" : currentCat} (${items.length}개)`;
+
+    const container = $("cardsContainer");
+    if (!items.length) {
+      container.innerHTML = `<div class="empty-state">조건에 맞는 항목이 없습니다. 검색어나 필터를 초기화해 보세요.</div>`;
+      return;
+    }
+    container.innerHTML = items.map((item) => renderCard(item, false)).join("");
+    bindCardEvents(container);
+  }
+
+  function openPeek(item, contextBanner = "") {
+    if (!item) return;
+    peekHistory.push({ item, contextBanner });
+    drawPeek(item, contextBanner);
+  }
+
+  function drawPeek(item, contextBanner) {
+    $("peekDrawer").classList.remove("hidden");
+    $("peekBackBtn").classList.toggle("hidden", peekHistory.length <= 1);
+    const badgeMap = {
+      integrated: "🔗 통합관 연결",
+      pharm: "💊 약물학 연결",
+      km: "🌿 한방약리 연결",
+      prev: "🛡️ 예방약학 연결",
+    };
+    $("peekTypeBadge").textContent = badgeMap[item.type] || "연결 카드";
+
+    $("peekJumpBtn").onclick = () => {
+      const targetTab =
+        item.type === "integrated"
+          ? "integrated"
+          : item.type === "pharm"
+          ? "pharmacology"
+          : item.type === "km"
+          ? "km_herbs"
+          : "preventive";
+      currentTab = targetTab;
+      currentCat = "ALL";
+      currentChkFilter = "all";
+      currentQuery = "";
+      $("globalSearch").value = "";
+      $("clearSearch").classList.add("hidden");
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === currentTab));
+      document.querySelectorAll(".chk-filter-btn").forEach((b) => b.classList.toggle("active", b.dataset.chk === "all"));
+      render();
+      const card = document.getElementById(`card-${item.id}`);
+      if (card) {
+        card.scrollIntoView({ behavior: "smooth", block: "center" });
+        card.classList.add("highlight-flash");
+        setTimeout(() => card.classList.remove("highlight-flash"), 1800);
+      }
+    };
+
+    const peekBody = $("peekBody");
+    peekBody.innerHTML =
+      (contextBanner ? `<div class="peek-context-banner">${escapeHtml(contextBanner)}</div>` : "") +
+      renderCard(item, true);
+    bindCardEvents(peekBody);
+  }
+
+  // Event bindings
+  $("brandHome").addEventListener("click", () => {
+    currentTab = "integrated";
+    currentCat = "ALL";
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === "integrated"));
+    render();
+  });
+
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentTab = btn.dataset.tab;
+      currentCat = "ALL";
+      allQsExpanded = false;
+      render();
+    });
+  });
+
+  document.querySelectorAll(".chk-filter-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".chk-filter-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentChkFilter = btn.dataset.chk;
+      render();
+    });
+  });
+
+  $("globalSearch").addEventListener("input", (e) => {
+    currentQuery = e.target.value.trim();
+    $("clearSearch").classList.toggle("hidden", !currentQuery);
+    render();
+  });
+
+  $("clearSearch").addEventListener("click", () => {
+    $("globalSearch").value = "";
+    currentQuery = "";
+    $("clearSearch").classList.add("hidden");
+    render();
+  });
+
+  $("sortSelect").addEventListener("change", (e) => {
+    currentSort = e.target.value;
+    render();
+  });
+
+  $("toggleAllQsBtn").addEventListener("click", () => {
+    allQsExpanded = !allQsExpanded;
+    render();
+  });
+
+  $("toggleSidebarBtn").addEventListener("click", () => {
+    const sb = $("categorySidebar");
+    sb.classList.toggle("collapsed");
+    $("toggleSidebarBtn").textContent = sb.classList.contains("collapsed") ? "▶" : "◀";
+  });
+
+  $("peekCloseBtn").addEventListener("click", () => {
+    $("peekDrawer").classList.add("hidden");
+    peekHistory = [];
+  });
+
+  $("peekBackBtn").addEventListener("click", () => {
+    peekHistory.pop();
+    const prev = peekHistory[peekHistory.length - 1];
+    if (prev) drawPeek(prev.item, prev.contextBanner);
+  });
+
+  $("toggleBlindMech").addEventListener("click", (e) => {
+    document.body.classList.toggle("blind-mech");
+    e.currentTarget.classList.toggle("active");
+  });
+  $("toggleBlindAnswer").addEventListener("click", (e) => {
+    document.body.classList.toggle("blind-answer");
+    e.currentTarget.classList.toggle("active");
+  });
+  $("toggleBlindTitle").addEventListener("click", (e) => {
+    document.body.classList.toggle("blind-title");
+    e.currentTarget.classList.toggle("active");
+  });
+
+  // Label modal
+  $("editCheckLabelsBtn").addEventListener("click", () => {
+    $("inputLabel1").value = saved.labels[1];
+    $("inputLabel2").value = saved.labels[2];
+    $("inputLabel3").value = saved.labels[3];
+    $("labelModal").classList.remove("hidden");
+  });
+  $("closeLabelModal").addEventListener("click", () => $("labelModal").classList.add("hidden"));
+  $("saveLabelsBtn").addEventListener("click", () => {
+    saved.labels[1] = $("inputLabel1").value.trim() || "체크 1";
+    saved.labels[2] = $("inputLabel2").value.trim() || "체크 2";
+    saved.labels[3] = $("inputLabel3").value.trim() || "체크 3";
+    saveState();
+    $("labelModal").classList.add("hidden");
+    render();
+  });
+  $("resetLabelsBtn").addEventListener("click", () => {
+    saved.labels = { ...defaultState.labels };
+    saveState();
+    $("labelModal").classList.add("hidden");
+    render();
+  });
+
+  // Backup Export / Import
+  $("exportStateBtn").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(saved, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "pharma_master_note_backup.json";
+    a.click();
+  });
+  $("importStateInput").addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(reader.result);
+        saved = { ...defaultState, ...parsed };
+        saveState();
+        render();
+      } catch {
+        alert("올바른 JSON 백업 파일이 아닙니다.");
+      }
+    };
+    reader.readAsText(file);
+  });
+
+  // Shortcuts: Cmd+K / Esc
+  document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      $("globalSearch").focus();
+    } else if (e.key === "Escape") {
+      $("peekDrawer").classList.add("hidden");
+      $("labelModal").classList.add("hidden");
+    }
+  });
+
+  updateCounts();
+  render();
+})();
