@@ -11,6 +11,7 @@
   const defaultState = {
     checks: {},
     memos: {},
+    highlights: {},
     labels: { 1: "체크 1", 2: "체크 2", 3: "체크 3" },
   };
 
@@ -42,6 +43,7 @@
       return {
         checks: parsed.checks || {},
         memos: parsed.memos || {},
+        highlights: parsed.highlights || {},
         labels: { ...defaultState.labels, ...(parsed.labels || {}) },
       };
     } catch {
@@ -189,6 +191,13 @@
     $("filterCnt1").textContent = c1;
     $("filterCnt2").textContent = c2;
     $("filterCnt3").textContent = c3;
+
+    let hlCnt = 0;
+    for (const arr of Object.values(saved.highlights || {})) {
+      hlCnt += (arr || []).length;
+    }
+    const hlCntEl = $("hlTotalCnt");
+    if (hlCntEl) hlCntEl.textContent = hlCnt;
 
     const m = DATA.meta || {};
     $("statsSubtitle").textContent =
@@ -411,7 +420,7 @@
     bodyHtml += renderQuestionsAccordion(item, isPeek);
 
     return `
-      <article class="concept-card ${typeClass}" id="${isPeek ? "peek-" : ""}card-${escapeHtml(item.id)}">
+      <article class="concept-card ${typeClass}" id="${isPeek ? "peek-" : ""}card-${escapeHtml(item.id)}" data-item-id="${escapeHtml(item.id)}">
         <div class="card-header">
           <div class="card-title-group">
             <h2 class="card-title blindable-title">${escapeHtml(item.name)}</h2>
@@ -468,7 +477,198 @@
       });
     });
     rootEl.querySelectorAll(".blindable-mech, .blindable-answer, .blindable-title").forEach((el) => {
-      el.addEventListener("click", () => el.classList.toggle("revealed"));
+      el.addEventListener("click", (e) => {
+        if (e.target.closest("mark.hl")) return;
+        const sel = window.getSelection();
+        if (sel && !sel.isCollapsed) return;
+        el.classList.toggle("revealed");
+      });
+    });
+
+    // Apply saved highlights to every rendered card
+    rootEl.querySelectorAll("article.concept-card[data-item-id]").forEach((cardEl) => {
+      applyHighlightsToCard(cardEl, cardEl.dataset.itemId);
+    });
+  }
+
+  // ---- Persistent 3-Color Highlighter Engine ----
+  let activeHlEdit = null; // { itemId, hlId } when clicking an existing mark
+
+  function getHighlightableTextNodes(cardEl) {
+    const nodes = [];
+    const walker = document.createTreeWalker(cardEl, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (!node.nodeValue || !node.nodeValue.length) return NodeFilter.FILTER_REJECT;
+        const p = node.parentElement;
+        if (!p) return NodeFilter.FILTER_REJECT;
+        if (p.closest("button, textarea, input, select, .card-check-group, .cross-links-box")) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+    let n;
+    while ((n = walker.nextNode())) nodes.push(n);
+    return nodes;
+  }
+
+  function getRangeOffsetsInCard(cardEl, range) {
+    const nodes = getHighlightableTextNodes(cardEl);
+    let pos = 0;
+    let start = -1;
+    let end = -1;
+    for (const node of nodes) {
+      const len = node.nodeValue.length;
+      if (node === range.startContainer) start = pos + range.startOffset;
+      if (node === range.endContainer) end = pos + range.endOffset;
+      pos += len;
+    }
+    if (start < 0 || end < 0) {
+      // Handle element-boundary selections by intersecting range with each text node
+      pos = 0;
+      for (const node of nodes) {
+        const len = node.nodeValue.length;
+        if (range.intersectsNode(node)) {
+          const s = node === range.startContainer ? range.startOffset : 0;
+          const e = node === range.endContainer ? range.endOffset : len;
+          if (start < 0) start = pos + s;
+          end = pos + e;
+        }
+        pos += len;
+      }
+    }
+    if (start < 0 || end <= start) return null;
+    return { start, end };
+  }
+
+  function applyHighlightsToCard(cardEl, itemId) {
+    const list = (saved.highlights && saved.highlights[itemId]) || [];
+    if (!list.length) return;
+    // Sort by start ascending
+    const sorted = [...list].sort((a, b) => a.start - b.start);
+
+    for (const hl of sorted) {
+      const nodes = getHighlightableTextNodes(cardEl);
+      let pos = 0;
+      for (const node of nodes) {
+        const len = node.nodeValue.length;
+        const nodeStart = pos;
+        const nodeEnd = pos + len;
+        pos = nodeEnd;
+
+        if (nodeEnd <= hl.start || nodeStart >= hl.end) continue;
+        // Skip if already wrapped in same highlight
+        if (node.parentElement && node.parentElement.matches(`mark.hl[data-hl-id="${hl.id}"]`)) continue;
+
+        const sliceStart = Math.max(0, hl.start - nodeStart);
+        const sliceEnd = Math.min(len, hl.end - nodeStart);
+        if (sliceEnd <= sliceStart) continue;
+
+        const before = node.nodeValue.slice(0, sliceStart);
+        const mid = node.nodeValue.slice(sliceStart, sliceEnd);
+        const after = node.nodeValue.slice(sliceEnd);
+
+        const frag = document.createDocumentFragment();
+        if (before) frag.appendChild(document.createTextNode(before));
+        const mark = document.createElement("mark");
+        mark.className = `hl hl-${hl.color}`;
+        mark.dataset.hlId = hl.id;
+        mark.dataset.itemId = itemId;
+        mark.textContent = mid;
+        frag.appendChild(mark);
+        if (after) frag.appendChild(document.createTextNode(after));
+
+        node.parentNode.replaceChild(frag, node);
+      }
+    }
+  }
+
+  function hideHlToolbar() {
+    $("hlToolbar").classList.add("hidden");
+    $("hlRemoveBtn").classList.add("hidden");
+    activeHlEdit = null;
+  }
+
+  function showHlToolbarAt(rect, showRemove = false) {
+    const tb = $("hlToolbar");
+    const x = Math.max(80, Math.min(window.innerWidth - 80, rect.left + rect.width / 2));
+    const y = Math.max(54, rect.top);
+    tb.style.left = `${x}px`;
+    tb.style.top = `${y}px`;
+    $("hlRemoveBtn").classList.toggle("hidden", !showRemove);
+    tb.classList.remove("hidden");
+  }
+
+  function applyColorToCurrentSelection(colorNum) {
+    if (activeHlEdit) {
+      const arr = saved.highlights[activeHlEdit.itemId] || [];
+      const found = arr.find((h) => h.id === activeHlEdit.hlId);
+      if (found) {
+        found.color = colorNum;
+        saveState();
+        refreshCardHighlights(activeHlEdit.itemId);
+      }
+      hideHlToolbar();
+      return true;
+    }
+
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return false;
+    const range = sel.getRangeAt(0);
+    const commonEl =
+      range.commonAncestorContainer.nodeType === 1
+        ? range.commonAncestorContainer
+        : range.commonAncestorContainer.parentElement;
+    const cardEl = commonEl && commonEl.closest("article.concept-card[data-item-id]");
+    if (!cardEl) return false;
+
+    const itemId = cardEl.dataset.itemId;
+    const offsets = getRangeOffsetsInCard(cardEl, range);
+    if (!offsets) return false;
+
+    if (!saved.highlights[itemId]) saved.highlights[itemId] = [];
+    // Remove overlapping highlights in the exact same span to keep clean
+    saved.highlights[itemId] = saved.highlights[itemId].filter(
+      (h) => h.end <= offsets.start || h.start >= offsets.end
+    );
+    saved.highlights[itemId].push({
+      id: "h" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      start: offsets.start,
+      end: offsets.end,
+      color: colorNum,
+    });
+    sel.removeAllRanges();
+    saveState();
+    refreshCardHighlights(itemId);
+    hideHlToolbar();
+    return true;
+  }
+
+  function removeActiveHighlight() {
+    if (!activeHlEdit) return;
+    const { itemId, hlId } = activeHlEdit;
+    if (saved.highlights[itemId]) {
+      saved.highlights[itemId] = saved.highlights[itemId].filter((h) => h.id !== hlId);
+      if (!saved.highlights[itemId].length) delete saved.highlights[itemId];
+      saveState();
+      refreshCardHighlights(itemId);
+    }
+    hideHlToolbar();
+  }
+
+  function unwrapCardHighlights(cardEl) {
+    cardEl.querySelectorAll("mark.hl").forEach((mark) => {
+      const parent = mark.parentNode;
+      while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+      parent.removeChild(mark);
+      parent.normalize();
+    });
+  }
+
+  function refreshCardHighlights(itemId) {
+    document.querySelectorAll(`article.concept-card[data-item-id="${CSS.escape(itemId)}"]`).forEach((cardEl) => {
+      unwrapCardHighlights(cardEl);
+      applyHighlightsToCard(cardEl, itemId);
     });
   }
 
@@ -673,14 +873,81 @@
     reader.readAsText(file);
   });
 
-  // Shortcuts: Cmd+K / Esc
+  // Highlighter toolbar & mouse/click events
+  document.querySelectorAll(".hl-swatch").forEach((btn) => {
+    btn.addEventListener("mousedown", (e) => e.preventDefault());
+    btn.addEventListener("click", () => applyColorToCurrentSelection(Number(btn.dataset.hlColor)));
+  });
+
+  $("hlRemoveBtn").addEventListener("mousedown", (e) => e.preventDefault());
+  $("hlRemoveBtn").addEventListener("click", removeActiveHighlight);
+
+  document.addEventListener("mouseup", (e) => {
+    if (e.target.closest("#hlToolbar")) return;
+    // Slight delay so selection finalizes
+    setTimeout(() => {
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed && sel.rangeCount > 0) {
+        const range = sel.getRangeAt(0);
+        const commonEl =
+          range.commonAncestorContainer.nodeType === 1
+            ? range.commonAncestorContainer
+            : range.commonAncestorContainer.parentElement;
+        if (commonEl && commonEl.closest("article.concept-card[data-item-id]")) {
+          activeHlEdit = null;
+          const rect = range.getBoundingClientRect();
+          if (rect.width > 0 || rect.height > 0) {
+            showHlToolbarAt(rect, false);
+            return;
+          }
+        }
+      }
+      // If clicked on an existing highlight mark without dragging, show edit/remove toolbar
+      const mark = e.target.closest && e.target.closest("mark.hl[data-hl-id]");
+      if (mark) {
+        activeHlEdit = { itemId: mark.dataset.itemId, hlId: mark.dataset.hlId };
+        showHlToolbarAt(mark.getBoundingClientRect(), true);
+        return;
+      }
+      hideHlToolbar();
+    }, 10);
+  });
+
+  $("contentArea").addEventListener("scroll", hideHlToolbar);
+
+  // Shortcuts: Cmd+K / Esc / Highlighter 1,2,3 (or Option/Cmd + 1,2,3)
   document.addEventListener("keydown", (e) => {
+    const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
+    const isTyping = tag === "input" || tag === "textarea" || tag === "select";
+
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
       $("globalSearch").focus();
-    } else if (e.key === "Escape") {
+      return;
+    }
+    if (e.key === "Escape") {
+      hideHlToolbar();
       $("peekDrawer").classList.add("hidden");
       $("labelModal").classList.add("hidden");
+      return;
+    }
+    if (isTyping) return;
+
+    // Highlighter shortcuts: 1 / 2 / 3 (plain, Alt/Option+1/2/3, or Cmd/Ctrl+1/2/3)
+    const digitMap = { Digit1: 1, Digit2: 2, Digit3: 3 };
+    const colorNum = digitMap[e.code];
+    if (colorNum) {
+      const sel = window.getSelection();
+      const hasSel = sel && !sel.isCollapsed && sel.rangeCount > 0;
+      if (hasSel || activeHlEdit) {
+        e.preventDefault();
+        applyColorToCurrentSelection(colorNum);
+        return;
+      }
+    }
+    if ((e.key === "Backspace" || e.key === "Delete") && activeHlEdit) {
+      e.preventDefault();
+      removeActiveHighlight();
     }
   });
 
