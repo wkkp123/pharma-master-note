@@ -19,6 +19,7 @@
   let currentTab = "integrated";
   let currentCat = "ALL";
   let currentChkFilter = "all";
+  let currentHlFilter = "all";
   let currentQuery = "";
   let currentSort = "order";
   let allQsExpanded = false;
@@ -66,6 +67,11 @@
 
   function getChecks(id) {
     return saved.checks[id] || [];
+  }
+
+  function getHighlightColors(id) {
+    const arr = (saved.highlights && saved.highlights[id]) || [];
+    return new Set(arr.map((h) => h.color));
   }
 
   function toggleCheck(id, num) {
@@ -192,12 +198,19 @@
     $("filterCnt2").textContent = c2;
     $("filterCnt3").textContent = c3;
 
-    let hlCnt = 0;
-    for (const arr of Object.values(saved.highlights || {})) {
-      hlCnt += (arr || []).length;
+    let hlAny = 0, h1 = 0, h2 = 0, h3 = 0;
+    for (const [id, arr] of Object.entries(saved.highlights || {})) {
+      if (!arr || !arr.length) continue;
+      hlAny++;
+      const cols = new Set(arr.map((h) => h.color));
+      if (cols.has(1)) h1++;
+      if (cols.has(2)) h2++;
+      if (cols.has(3)) h3++;
     }
-    const hlCntEl = $("hlTotalCnt");
-    if (hlCntEl) hlCntEl.textContent = hlCnt;
+    if ($("countHighlighted")) $("countHighlighted").textContent = hlAny;
+    if ($("hlFilterCnt1")) $("hlFilterCnt1").textContent = h1;
+    if ($("hlFilterCnt2")) $("hlFilterCnt2").textContent = h2;
+    if ($("hlFilterCnt3")) $("hlFilterCnt3").textContent = h3;
 
     const m = DATA.meta || {};
     $("statsSubtitle").textContent =
@@ -216,6 +229,7 @@
     if (currentTab === "km_herbs") return DATA.km_herbs;
     if (currentTab === "preventive") return DATA.preventive;
     if (currentTab === "checked") return getAllItems().filter((x) => getChecks(x.id).length > 0);
+    if (currentTab === "highlighted") return getAllItems().filter((x) => getHighlightColors(x.id).size > 0);
     return [];
   }
 
@@ -258,6 +272,11 @@
       if (currentChkFilter === "3" && !chks.includes(3)) return false;
       if (currentChkFilter === "any" && chks.length === 0) return false;
       if (currentChkFilter === "none" && chks.length > 0) return false;
+
+      if (currentHlFilter !== "all") {
+        const hCols = getHighlightColors(item.id);
+        if (!hCols.has(Number(currentHlFilter))) return false;
+      }
 
       if (currentQuery) {
         const hay = JSON.stringify(item).toLowerCase();
@@ -701,6 +720,7 @@
       km_herbs: "🌿 한방약리 약재·개념관",
       preventive: "🛡️ 예방약학 개념관",
       checked: "🔖 체크 1·2·3 모아보기",
+      highlighted: "🖍️ 형광펜 모아보기",
     };
     $("currentViewHeading").textContent =
       `${tabNames[currentTab] || ""} › ${currentCat === "ALL" ? "전체" : currentCat} (${items.length}개)`;
@@ -788,6 +808,21 @@
       document.querySelectorAll(".chk-filter-btn").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       currentChkFilter = btn.dataset.chk;
+      render();
+    });
+  });
+
+  document.querySelectorAll(".hl-filter-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.dataset.hlFilter;
+      if (currentHlFilter === target) {
+        currentHlFilter = "all";
+        btn.classList.remove("active");
+      } else {
+        currentHlFilter = target;
+        document.querySelectorAll(".hl-filter-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+      }
       render();
     });
   });

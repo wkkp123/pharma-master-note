@@ -1072,39 +1072,49 @@ body.blind-title .blindable-title:hover {
   border-radius: var(--radius-lg);
 }
 
-/* Highlighter Marks & Floating Toolbar */
-.hl-hint-pill {
+/* Highlighter Filter Group, Marks & Floating Toolbar */
+.hl-filter-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.hl-filter-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 9px;
+  padding: 3px 8px;
   border-radius: 99px;
-  background: #fef9c3;
-  border: 1px solid #fde047;
-  color: #854d0e;
-  font-size: 11.8px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 11.5px;
   font-weight: 700;
+  cursor: pointer;
+  transition: all 0.12s ease;
 }
+.hl-filter-btn:hover { background: var(--bg-subtle); border-color: var(--border-strong); }
+.hl-filter-btn.active { background: #1e293b; color: #fff; border-color: #1e293b; }
 
-.hl-hint-pill kbd {
-  display: inline-block;
-  background: #fff;
-  border: 1px solid #eab308;
-  border-radius: 4px;
-  padding: 0 4px;
-  font-family: inherit;
-  font-size: 11px;
+.hl-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  font-size: 10.5px;
   font-weight: 800;
-  color: #713f12;
+  color: #1e293b;
+  border: 1px solid rgba(0, 0, 0, 0.14);
 }
+.hl-dot-1 { background: #fef08a; }
+.hl-dot-2 { background: #fbcfe8; }
+.hl-dot-3 { background: #bae6fd; }
 
 .hl-cnt {
-  background: #854d0e;
-  color: #fff;
-  border-radius: 99px;
-  padding: 0 6px;
-  font-size: 10.5px;
-  margin-left: 2px;
+  font-size: 11px;
+  opacity: 0.85;
 }
 
 mark.hl {
