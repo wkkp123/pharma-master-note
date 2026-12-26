@@ -443,9 +443,6 @@
                       title="${escapeHtml(saved.labels[n])}">${n}</button>`
                     )
                     .join("")}
-                  <button class="memo-toggle-btn q-memo-toggle ${qmemo ? "has-memo" : ""}" data-qmemo-toggle="${escapeHtml(qmemoDomId)}">
-                    ${qmemo ? "📝 메모됨" : "📝 메모"}
-                  </button>
                 </div>
               </div>
               <div class="q-front">${formatQuestionHtml(q.q)}</div>
@@ -453,8 +450,9 @@
                 <div><strong>정답/해설:</strong> ${q.a}${q.ansLabel ? ` <span class="q-ans-label">(${escapeHtml(q.ansLabel)})</span>` : ""}</div>
                 ${q.exp ? `<div class="q-concept-exp">📖 <strong>개념서 해설:</strong> ${escapeHtml(q.exp)}</div>` : ""}
               </div>
-              <div class="q-memo-box ${qmemo ? "" : "hidden"}" id="${escapeHtml(qmemoDomId)}">
-                <textarea class="q-memo-textarea" data-qmemo-input="${escapeHtml(qid)}" placeholder="이 문제의 풀이 포인트, 오답 이유, 나만의 암기 메모를 넓게 적어두세요...">${escapeHtml(qmemo)}</textarea>
+              <div class="q-memo-box" id="${escapeHtml(qmemoDomId)}">
+                <div class="memo-field-label">📝 문제 메모</div>
+                <textarea class="q-memo-textarea" data-qmemo-input="${escapeHtml(qid)}" placeholder="이 문제의 풀이 포인트, 오답 이유, 나만의 암기 메모를 자유롭게 적어두세요...">${escapeHtml(qmemo)}</textarea>
               </div>
             </div>`;
             })
@@ -597,12 +595,12 @@
                 title="${escapeHtml(saved.labels[n])}">${n}</button>`
               )
               .join("")}
-            <button class="memo-toggle-btn ${memo ? "has-memo" : ""}" data-memo-toggle="${isPeek ? "peek-" : ""}${escapeHtml(item.id)}">📝 메모</button>
           </div>
         </div>
         ${bodyHtml}
-        <div class="memo-box hidden" id="memo-box-${isPeek ? "peek-" : ""}${escapeHtml(item.id)}">
-          <textarea class="memo-textarea" data-memo-input="${escapeHtml(item.id)}" placeholder="나만의 암기법이나 메모를 입력하세요...">${escapeHtml(memo)}</textarea>
+        <div class="memo-box" id="memo-box-${isPeek ? "peek-" : ""}${escapeHtml(item.id)}">
+          <div class="memo-field-label">📝 내 메모</div>
+          <textarea class="memo-textarea" data-memo-input="${escapeHtml(item.id)}" placeholder="이 카드의 핵심 요약이나 나만의 암기법·메모를 자유롭게 적어두세요...">${escapeHtml(memo)}</textarea>
         </div>
       </article>`;
   }

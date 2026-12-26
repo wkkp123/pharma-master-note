@@ -1017,21 +1017,38 @@ html, body {
   box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.12);
 }
 
-/* Memo Box */
+/* Memo Box (Always Open & Generous Width/Height) */
 .memo-box {
-  margin-top: 12px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.memo-field-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: #92400e;
+  margin-bottom: 5px;
 }
 
 .memo-textarea {
   width: 100%;
-  min-height: 70px;
-  padding: 9px 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  min-height: 115px;
+  padding: 10px 13px;
+  border: 1.5px solid #e5dbb8;
+  border-radius: 8px;
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: 13.8px;
+  line-height: 1.6;
   resize: vertical;
   background: #fffef7;
+  color: var(--text-main);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.memo-textarea:focus {
+  border-color: #d97706;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.12);
 }
 
 /* Study Blind Modes */
