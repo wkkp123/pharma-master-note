@@ -443,7 +443,10 @@
                 </div>
               </div>
               <div class="q-front">${formatQuestionHtml(q.q)}</div>
-              <div class="q-back blindable-answer"><strong>정답/해설:</strong> ${q.a}</div>
+              <div class="q-back blindable-answer">
+                <div><strong>정답/해설:</strong> ${q.a}${q.ansLabel ? ` <span class="q-ans-label">(${escapeHtml(q.ansLabel)})</span>` : ""}</div>
+                ${q.exp ? `<div class="q-concept-exp">📖 <strong>개념서 해설:</strong> ${escapeHtml(q.exp)}</div>` : ""}
+              </div>
               <div class="q-memo-box ${qmemo ? "" : "hidden"}" id="${escapeHtml(qmemoDomId)}">
                 <textarea class="q-memo-textarea" data-qmemo-input="${escapeHtml(qid)}" placeholder="이 문제의 풀이 포인트, 오답 이유, 나만의 암기 메모를 넓게 적어두세요...">${escapeHtml(qmemo)}</textarea>
               </div>
