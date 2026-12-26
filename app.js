@@ -473,6 +473,13 @@
     let bodyHtml = "";
 
     if (item.type === "integrated") {
+      if (item.diagram && item.diagram.svg) {
+        bodyHtml += `
+          <div class="diagram-box blindable-mech">
+            <div class="diagram-title">📊 ${escapeHtml(item.diagram.title)}</div>
+            <div class="diagram-svg-wrap">${item.diagram.svg}</div>
+          </div>`;
+      }
       if (item.summary) {
         bodyHtml += `<div class="summary-box">${escapeHtml(item.summary)}</div>`;
       }
