@@ -543,9 +543,18 @@
         bodyHtml += `<div class="constituent-bar blindable-mech">🧪 주성분 · 키워드: ${escapeHtml(item.constituents)}</div>`;
       }
       if (item.mechanisms && item.mechanisms.length) {
+        const mTags = item.mechTags || [];
         bodyHtml += `
           <ul class="mech-list blindable-mech">
-            ${item.mechanisms.map((m) => `<li>${escapeHtml(m)}</li>`).join("")}
+            ${item.mechanisms
+              .map((m, idx) => {
+                const tags = mTags[idx] || [];
+                const tagHtml = tags
+                  .map((t) => `<span class="eff-pill eff-sm eff-${escapeHtml(t.tone)}">${escapeHtml(t.label)}</span>`)
+                  .join("");
+                return `<li>${tagHtml ? `<span class="mech-tag-wrap">${tagHtml}</span>` : ""}${escapeHtml(m)}</li>`;
+              })
+              .join("")}
           </ul>`;
       }
     } else {
@@ -583,6 +592,16 @@
     bodyHtml += renderCrossLinks(item.links);
     bodyHtml += renderQuestionsAccordion(item, isPeek);
 
+    const effectsHtml =
+      item.effects && item.effects.length
+        ? `<div class="effect-bar">
+            <span class="effect-bar-label">🎯 신체 작용:</span>
+            ${item.effects
+              .map((ef) => `<span class="eff-pill eff-${escapeHtml(ef.tone)}">${escapeHtml(ef.label)}</span>`)
+              .join("")}
+          </div>`
+        : "";
+
     return `
       <article class="concept-card ${typeClass}" id="${isPeek ? "peek-" : ""}card-${escapeHtml(item.id)}" data-item-id="${escapeHtml(item.id)}">
         <div class="card-header">
@@ -602,6 +621,7 @@
               .join("")}
           </div>
         </div>
+        ${effectsHtml}
         ${bodyHtml}
         <div class="memo-box" id="memo-box-${isPeek ? "peek-" : ""}${escapeHtml(item.id)}">
           <div class="memo-field-label">📝 내 메모</div>
