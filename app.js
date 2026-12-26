@@ -573,16 +573,20 @@
             <div class="pharm-mnem-header">${hdr} (${item.mnemonics.length})</div>
             <ul class="pharm-mnem-list">
               ${item.mnemonics
-                .map(
-                  (m) => `
+                .map((m) => {
+                  const tagHtml = (m.tags || [])
+                    .map((t) => `<span class="eff-pill eff-sm eff-${escapeHtml(t.tone)}">${escapeHtml(t.label)}</span>`)
+                    .join("");
+                  return `
                 <li>
                   <div class="pm-line">
+                    ${tagHtml ? `<span class="mech-tag-wrap">${tagHtml}</span>` : ""}
                     <strong class="pm-drug">${escapeHtml(m.drug)}</strong>
                     <span class="pm-note">— ${escapeHtml(m.note)}</span>
                   </div>
                   ${m.tip ? `<div class="pm-tip blindable-answer">💡 ${escapeHtml(m.tip)}</div>` : ""}
-                </li>`
-                )
+                </li>`;
+                })
                 .join("")}
             </ul>
           </div>`;
