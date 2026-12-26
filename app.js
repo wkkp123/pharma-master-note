@@ -11,6 +11,8 @@
   const defaultState = {
     checks: {},
     memos: {},
+    qChecks: {},
+    qMemos: {},
     highlights: {},
     labels: { 1: "체크 1", 2: "체크 2", 3: "체크 3" },
   };
@@ -44,6 +46,8 @@
       return {
         checks: parsed.checks || {},
         memos: parsed.memos || {},
+        qChecks: parsed.qChecks || {},
+        qMemos: parsed.qMemos || {},
         highlights: parsed.highlights || {},
         labels: { ...defaultState.labels, ...(parsed.labels || {}) },
       };
@@ -67,6 +71,35 @@
 
   function getChecks(id) {
     return saved.checks[id] || [];
+  }
+
+  function getQChecks(qid) {
+    return (saved.qChecks && saved.qChecks[qid]) || [];
+  }
+
+  function itemHasAnyQCheck(item, targetNum = null) {
+    const qs = item.questions || [];
+    for (const q of qs) {
+      const arr = getQChecks(q.qid);
+      if (targetNum === null && arr.length > 0) return true;
+      if (targetNum !== null && arr.includes(targetNum)) return true;
+    }
+    return false;
+  }
+
+  function toggleQCheck(qid, num) {
+    if (!saved.qChecks) saved.qChecks = {};
+    const arr = new Set(getQChecks(qid));
+    if (arr.has(num)) arr.delete(num);
+    else arr.add(num);
+    saved.qChecks[qid] = [...arr].sort();
+    if (saved.qChecks[qid].length === 0) delete saved.qChecks[qid];
+    saveState();
+    // Update all matching q-chk-btn in DOM in-place without closing accordions!
+    const next = getQChecks(qid);
+    document.querySelectorAll(`.q-chk-btn[data-qchk-id="${CSS.escape(qid)}"]`).forEach((btn) => {
+      btn.classList.toggle("checked", next.includes(Number(btn.dataset.num)));
+    });
   }
 
   function getHighlightColors(id) {
@@ -186,12 +219,15 @@
     $("countPrev").textContent = DATA.preventive.length;
 
     let c1 = 0, c2 = 0, c3 = 0, any = 0;
-    for (const id of Object.keys(saved.checks)) {
-      const arr = saved.checks[id];
-      if (arr.length) any++;
-      if (arr.includes(1)) c1++;
-      if (arr.includes(2)) c2++;
-      if (arr.includes(3)) c3++;
+    for (const item of getAllItems()) {
+      const arr = getChecks(item.id);
+      const has1 = arr.includes(1) || itemHasAnyQCheck(item, 1);
+      const has2 = arr.includes(2) || itemHasAnyQCheck(item, 2);
+      const has3 = arr.includes(3) || itemHasAnyQCheck(item, 3);
+      if (has1 || has2 || has3) any++;
+      if (has1) c1++;
+      if (has2) c2++;
+      if (has3) c3++;
     }
     $("countChecked").textContent = any;
     $("filterCnt1").textContent = c1;
@@ -228,7 +264,9 @@
     if (currentTab === "pharmacology") return DATA.pharmacology;
     if (currentTab === "km_herbs") return DATA.km_herbs;
     if (currentTab === "preventive") return DATA.preventive;
-    if (currentTab === "checked") return getAllItems().filter((x) => getChecks(x.id).length > 0);
+    if (currentTab === "checked") {
+      return getAllItems().filter((x) => getChecks(x.id).length > 0 || itemHasAnyQCheck(x));
+    }
     if (currentTab === "highlighted") return getAllItems().filter((x) => getHighlightColors(x.id).size > 0);
     return [];
   }
@@ -267,11 +305,11 @@
     let out = items.filter((item) => {
       if (currentCat !== "ALL" && (item.category || "기타") !== currentCat) return false;
       const chks = getChecks(item.id);
-      if (currentChkFilter === "1" && !chks.includes(1)) return false;
-      if (currentChkFilter === "2" && !chks.includes(2)) return false;
-      if (currentChkFilter === "3" && !chks.includes(3)) return false;
-      if (currentChkFilter === "any" && chks.length === 0) return false;
-      if (currentChkFilter === "none" && chks.length > 0) return false;
+      if (currentChkFilter === "1" && !chks.includes(1) && !itemHasAnyQCheck(item, 1)) return false;
+      if (currentChkFilter === "2" && !chks.includes(2) && !itemHasAnyQCheck(item, 2)) return false;
+      if (currentChkFilter === "3" && !chks.includes(3) && !itemHasAnyQCheck(item, 3)) return false;
+      if (currentChkFilter === "any" && chks.length === 0 && !itemHasAnyQCheck(item)) return false;
+      if (currentChkFilter === "none" && (chks.length > 0 || itemHasAnyQCheck(item))) return false;
 
       if (currentHlFilter !== "all") {
         const hCols = getHighlightColors(item.id);
@@ -343,21 +381,74 @@
     }
 
     const qListId = `qlist-${isPeek ? "peek-" : ""}${item.id}`;
+    const subjCounts = { pharm: 0, km: 0, prev: 0 };
+    let checkedQCount = 0;
+    filteredQs.forEach((q) => {
+      if (q.subj && subjCounts[q.subj] !== undefined) subjCounts[q.subj]++;
+      if (getQChecks(q.qid).length > 0) checkedQCount++;
+    });
+    const hasMultiSubj = Object.values(subjCounts).filter((v) => v > 0).length >= 2;
+    const subjBadge = (s) =>
+      s === "pharm"
+        ? '<span class="q-subj-badge q-subj-pharm">💊 약물학</span>'
+        : s === "km"
+        ? '<span class="q-subj-badge q-subj-km">🌿 한방약리</span>'
+        : s === "prev"
+        ? '<span class="q-subj-badge q-subj-prev">🛡️ 예방약학</span>'
+        : "";
+
+    const filterBarHtml = `
+      <div class="q-subfilter-bar" data-qfilter-target="${escapeHtml(qListId)}">
+        <button class="q-sf-btn active" data-qsf="all">전체 (${filteredQs.length})</button>
+        ${hasMultiSubj && subjCounts.pharm ? `<button class="q-sf-btn" data-qsf="pharm">💊 약물학 (${subjCounts.pharm})</button>` : ""}
+        ${hasMultiSubj && subjCounts.km ? `<button class="q-sf-btn" data-qsf="km">🌿 한방약리 (${subjCounts.km})</button>` : ""}
+        ${hasMultiSubj && subjCounts.prev ? `<button class="q-sf-btn" data-qsf="prev">🛡️ 예방약학 (${subjCounts.prev})</button>` : ""}
+        <button class="q-sf-btn" data-qsf="checked">🔖 체크한 문제만</button>
+      </div>`;
+
     return `
       <div class="qbank-section">
         <button class="qbank-toggle" data-qtoggle="${escapeHtml(qListId)}">
-          <span>📝 관련 기출 · 내신 문항 (${filteredQs.length}${filteredQs.length !== qs.length ? ` / 전체 ${qs.length}` : ""}문항)</span>
+          <span>📝 관련 기출 · 내신 문항 (${filteredQs.length}${filteredQs.length !== qs.length ? ` / 전체 ${qs.length}` : ""}문항${checkedQCount ? ` · 체크 ${checkedQCount}` : ""})</span>
           <span class="q-chevron">${autoOpen ? "▲ 접기" : "▼ 펼치기"}</span>
         </button>
         <div class="qbank-list ${autoOpen ? "" : "hidden"}" id="${escapeHtml(qListId)}">
+          ${filterBarHtml}
           ${filteredQs
-            .map(
-              (q, i) => `
-            <div class="q-item">
-              <div class="q-front"><strong>Q${i + 1}.</strong> ${formatQuestionHtml(q.q)}</div>
+            .map((q, i) => {
+              const qid = q.qid || `${item.id}-q${i}`;
+              const qchks = getQChecks(qid);
+              const qmemo = (saved.qMemos && saved.qMemos[qid]) || "";
+              const qmemoDomId = `qm-${isPeek ? "p-" : ""}${item.id}-${qid}`;
+              return `
+            <div class="q-item" data-qsubj="${escapeHtml(q.subj || "")}" data-qid="${escapeHtml(qid)}">
+              <div class="q-item-header">
+                <div class="q-item-meta">
+                  <strong class="q-num-badge">Q${i + 1}</strong>
+                  ${subjBadge(q.subj)}
+                </div>
+                <div class="q-item-actions">
+                  ${[1, 2, 3]
+                    .map(
+                      (n) => `
+                    <button class="chk-btn q-chk-btn ${qchks.includes(n) ? "checked" : ""}"
+                      data-qchk-id="${escapeHtml(qid)}"
+                      data-num="${n}"
+                      title="${escapeHtml(saved.labels[n])}">${n}</button>`
+                    )
+                    .join("")}
+                  <button class="memo-toggle-btn q-memo-toggle ${qmemo ? "has-memo" : ""}" data-qmemo-toggle="${escapeHtml(qmemoDomId)}">
+                    ${qmemo ? "📝 메모됨" : "📝 메모"}
+                  </button>
+                </div>
+              </div>
+              <div class="q-front">${formatQuestionHtml(q.q)}</div>
               <div class="q-back blindable-answer"><strong>정답/해설:</strong> ${q.a}</div>
-            </div>`
-            )
+              <div class="q-memo-box ${qmemo ? "" : "hidden"}" id="${escapeHtml(qmemoDomId)}">
+                <textarea class="q-memo-textarea" data-qmemo-input="${escapeHtml(qid)}" placeholder="이 문제의 풀이 포인트, 오답 이유, 나만의 암기 메모를 넓게 적어두세요...">${escapeHtml(qmemo)}</textarea>
+              </div>
+            </div>`;
+            })
             .join("")}
         </div>
       </div>`;
@@ -486,8 +577,60 @@
   }
 
   function bindCardEvents(rootEl) {
-    rootEl.querySelectorAll(".chk-btn").forEach((btn) => {
+    rootEl.querySelectorAll(".chk-btn:not(.q-chk-btn)").forEach((btn) => {
       btn.addEventListener("click", () => toggleCheck(btn.dataset.chkId, Number(btn.dataset.num)));
+    });
+    rootEl.querySelectorAll(".q-chk-btn").forEach((btn) => {
+      btn.addEventListener("click", () => toggleQCheck(btn.dataset.qchkId, Number(btn.dataset.num)));
+    });
+    rootEl.querySelectorAll("[data-qmemo-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const box = document.getElementById(btn.dataset.qmemoToggle);
+        if (box) {
+          box.classList.toggle("hidden");
+          if (!box.classList.contains("hidden")) {
+            const ta = box.querySelector("textarea");
+            if (ta) ta.focus();
+          }
+        }
+      });
+    });
+    rootEl.querySelectorAll("[data-qmemo-input]").forEach((ta) => {
+      ta.addEventListener("input", () => {
+        const qid = ta.dataset.qmemoInput;
+        const val = ta.value;
+        if (!saved.qMemos) saved.qMemos = {};
+        if (val.trim()) saved.qMemos[qid] = val;
+        else delete saved.qMemos[qid];
+        saveState();
+        // Sync button badge and any duplicate textarea for same qid
+        const hasVal = Boolean(val.trim());
+        document.querySelectorAll(`[data-qmemo-input="${CSS.escape(qid)}"]`).forEach((other) => {
+          if (other !== ta) other.value = val;
+          const qItem = other.closest(".q-item");
+          const btn = qItem && qItem.querySelector(".q-memo-toggle");
+          if (btn) {
+            btn.classList.toggle("has-memo", hasVal);
+            btn.textContent = hasVal ? "📝 메모됨" : "📝 메모";
+          }
+        });
+      });
+    });
+    rootEl.querySelectorAll(".q-subfilter-bar").forEach((bar) => {
+      bar.querySelectorAll(".q-sf-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          bar.querySelectorAll(".q-sf-btn").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          const mode = btn.dataset.qsf;
+          const listEl = document.getElementById(bar.dataset.qfilterTarget);
+          if (!listEl) return;
+          listEl.querySelectorAll(".q-item").forEach((qi) => {
+            if (mode === "all") qi.classList.remove("hidden");
+            else if (mode === "checked") qi.classList.toggle("hidden", getQChecks(qi.dataset.qid).length === 0);
+            else qi.classList.toggle("hidden", qi.dataset.qsubj !== mode);
+          });
+        });
+      });
     });
     rootEl.querySelectorAll("[data-memo-toggle]").forEach((btn) => {
       btn.addEventListener("click", () => {

@@ -887,6 +887,94 @@ html, body {
   word-break: break-word;
 }
 
+/* Per-question Header, Check Buttons, Subject Badges, Wide Memo & Subfilter */
+.q-subfilter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--border);
+}
+
+.q-sf-btn {
+  padding: 3px 10px;
+  border-radius: 99px;
+  border: 1px solid var(--border);
+  background: #f8fafc;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.q-sf-btn:hover { background: var(--bg-subtle); }
+.q-sf-btn.active { background: #1e293b; color: #fff; border-color: #1e293b; }
+
+.q-item-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #efefe9;
+  flex-wrap: wrap;
+}
+
+.q-item-meta, .q-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.q-num-badge {
+  font-size: 12px;
+  font-weight: 800;
+  background: #1e293b;
+  color: #fff;
+  padding: 1px 7px;
+  border-radius: 5px;
+}
+
+.q-subj-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 99px;
+}
+.q-subj-pharm { background: var(--pharm-bg); color: var(--pharm-primary); border: 1px solid var(--pharm-border); }
+.q-subj-km { background: var(--km-bg); color: var(--km-primary); border: 1px solid var(--km-border); }
+.q-subj-prev { background: var(--prev-bg); color: var(--prev-primary); border: 1px solid var(--prev-border); }
+
+.q-chk-btn {
+  width: 23px;
+  height: 23px;
+  font-size: 11px;
+}
+
+.q-memo-box {
+  margin-top: 9px;
+}
+
+.q-memo-textarea {
+  width: 100%;
+  min-height: 115px;
+  padding: 10px 13px;
+  border: 1.5px solid #e2d9b8;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 13.8px;
+  line-height: 1.6;
+  resize: vertical;
+  background: #fffef6;
+  color: var(--text-main);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.q-memo-textarea:focus {
+  border-color: #d97706;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.12);
+}
+
 /* Memo Box */
 .memo-box {
   margin-top: 12px;
