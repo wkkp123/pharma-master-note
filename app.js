@@ -516,6 +516,13 @@
         bodyHtml += `<div class="mnemonic-box blindable-answer">💡 통합 암기 팁: ${escapeHtml(item.mnemonic)}</div>`;
       }
     } else if (item.type === "km") {
+      if (item.diagram && item.diagram.svg) {
+        bodyHtml += `
+          <div class="diagram-box blindable-mech">
+            <div class="diagram-title">📊 ${escapeHtml(item.diagram.title)}</div>
+            <div class="diagram-svg-wrap">${item.diagram.svg}</div>
+          </div>`;
+      }
       if (item.constituents) {
         bodyHtml += `<div class="constituent-bar blindable-mech">🧪 주성분 · 키워드: ${escapeHtml(item.constituents)}</div>`;
       }
