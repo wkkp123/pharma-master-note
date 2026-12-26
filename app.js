@@ -43,12 +43,18 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return structuredClone(defaultState);
       const parsed = JSON.parse(raw);
+      const rawHl = parsed.highlights || {};
+      const cleanHl = {};
+      for (const [k, arr] of Object.entries(rawHl)) {
+        const valid = (arr || []).filter((h) => h && typeof h.text === "string" && h.text.trim().length > 0);
+        if (valid.length) cleanHl[k] = valid;
+      }
       return {
         checks: parsed.checks || {},
         memos: parsed.memos || {},
         qChecks: parsed.qChecks || {},
         qMemos: parsed.qMemos || {},
-        highlights: parsed.highlights || {},
+        highlights: cleanHl,
         labels: { ...defaultState.labels, ...(parsed.labels || {}) },
       };
     } catch {
@@ -764,16 +770,19 @@
     }
   }
 
-  // ---- Persistent 3-Color Highlighter Engine ----
+  // ---- Persistent 3-Color Highlighter Engine (Text-Anchored, Table-Safe) ----
   let activeHlEdit = null; // { itemId, hlId } when clicking an existing mark
+
+  const STRUCTURAL_TAGS = new Set(["TABLE", "THEAD", "TBODY", "TFOOT", "TR", "UL", "OL", "SVG"]);
 
   function getHighlightableTextNodes(cardEl) {
     const nodes = [];
     const walker = document.createTreeWalker(cardEl, NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
-        if (!node.nodeValue || !node.nodeValue.length) return NodeFilter.FILTER_REJECT;
+        if (!node.nodeValue || !/\S/.test(node.nodeValue)) return NodeFilter.FILTER_REJECT;
         const p = node.parentElement;
         if (!p) return NodeFilter.FILTER_REJECT;
+        if (STRUCTURAL_TAGS.has(p.tagName)) return NodeFilter.FILTER_REJECT;
         if (p.closest("button, textarea, input, select, svg, .card-check-group, .cross-links-box")) {
           return NodeFilter.FILTER_REJECT;
         }
@@ -785,56 +794,97 @@
     return nodes;
   }
 
-  function getRangeOffsetsInCard(cardEl, range) {
+  function getCardFullTextAndNodes(cardEl) {
     const nodes = getHighlightableTextNodes(cardEl);
-    let pos = 0;
+    let full = "";
+    const spans = [];
+    for (const node of nodes) {
+      const s = full.length;
+      full += node.nodeValue;
+      spans.push({ node, start: s, end: full.length });
+    }
+    return { full, spans };
+  }
+
+  function getRangeSelectionAnchor(cardEl, range) {
+    const { full, spans } = getCardFullTextAndNodes(cardEl);
     let start = -1;
     let end = -1;
-    for (const node of nodes) {
-      const len = node.nodeValue.length;
-      if (node === range.startContainer) start = pos + range.startOffset;
-      if (node === range.endContainer) end = pos + range.endOffset;
-      pos += len;
+    for (const sp of spans) {
+      if (sp.node === range.startContainer) start = sp.start + range.startOffset;
+      if (sp.node === range.endContainer) end = sp.start + range.endOffset;
     }
     if (start < 0 || end < 0) {
-      // Handle element-boundary selections by intersecting range with each text node
-      pos = 0;
-      for (const node of nodes) {
-        const len = node.nodeValue.length;
-        if (range.intersectsNode(node)) {
-          const s = node === range.startContainer ? range.startOffset : 0;
-          const e = node === range.endContainer ? range.endOffset : len;
-          if (start < 0) start = pos + s;
-          end = pos + e;
+      for (const sp of spans) {
+        if (range.intersectsNode(sp.node)) {
+          const s = sp.node === range.startContainer ? range.startOffset : 0;
+          const e = sp.node === range.endContainer ? range.endOffset : sp.node.nodeValue.length;
+          if (start < 0) start = sp.start + s;
+          end = sp.start + e;
         }
-        pos += len;
       }
     }
     if (start < 0 || end <= start) return null;
-    return { start, end };
+    const text = full.slice(start, end);
+    if (!text.trim()) return null;
+    const prefix = full.slice(Math.max(0, start - 18), start);
+    const suffix = full.slice(end, Math.min(full.length, end + 18));
+    return { start, end, text, prefix, suffix };
+  }
+
+  function resolveHighlightRange(full, hl) {
+    // Only use text-anchored highlights so concept text updates never misalign marks
+    if (!hl || !hl.text) return null;
+    const target = hl.text;
+    // 1) Exact match with prefix + target + suffix
+    if (hl.prefix || hl.suffix) {
+      const ctx = (hl.prefix || "") + target + (hl.suffix || "");
+      const idx = full.indexOf(ctx);
+      if (idx !== -1) {
+        const s = idx + (hl.prefix || "").length;
+        return { start: s, end: s + target.length };
+      }
+    }
+    // 2) Prefix + target
+    if (hl.prefix) {
+      const ctx = hl.prefix + target;
+      const idx = full.indexOf(ctx);
+      if (idx !== -1) {
+        const s = idx + hl.prefix.length;
+        return { start: s, end: s + target.length };
+      }
+    }
+    // 3) Fallback: nearest occurrence of exact text
+    const idx = full.indexOf(target);
+    if (idx !== -1) return { start: idx, end: idx + target.length };
+    return null;
   }
 
   function applyHighlightsToCard(cardEl, itemId) {
     const list = (saved.highlights && saved.highlights[itemId]) || [];
     if (!list.length) return;
-    // Sort by start ascending
-    const sorted = [...list].sort((a, b) => a.start - b.start);
 
-    for (const hl of sorted) {
-      const nodes = getHighlightableTextNodes(cardEl);
-      let pos = 0;
-      for (const node of nodes) {
-        const len = node.nodeValue.length;
-        const nodeStart = pos;
-        const nodeEnd = pos + len;
-        pos = nodeEnd;
+    // Clean out any legacy offset-only highlights (which had no .text and shifted after text edits)
+    const validList = list.filter((h) => h && typeof h.text === "string" && h.text.trim().length > 0);
+    if (validList.length !== list.length) {
+      if (validList.length) saved.highlights[itemId] = validList;
+      else delete saved.highlights[itemId];
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch {}
+    }
+    if (!validList.length) return;
 
-        if (nodeEnd <= hl.start || nodeStart >= hl.end) continue;
-        // Skip if already wrapped in same highlight
+    for (const hl of validList) {
+      const { full, spans } = getCardFullTextAndNodes(cardEl);
+      const posRange = resolveHighlightRange(full, hl);
+      if (!posRange) continue;
+
+      for (const sp of spans) {
+        if (sp.end <= posRange.start || sp.start >= posRange.end) continue;
+        const node = sp.node;
         if (node.parentElement && node.parentElement.matches(`mark.hl[data-hl-id="${hl.id}"]`)) continue;
 
-        const sliceStart = Math.max(0, hl.start - nodeStart);
-        const sliceEnd = Math.min(len, hl.end - nodeStart);
+        const sliceStart = Math.max(0, posRange.start - sp.start);
+        const sliceEnd = Math.min(node.nodeValue.length, posRange.end - sp.start);
         if (sliceEnd <= sliceStart) continue;
 
         const before = node.nodeValue.slice(0, sliceStart);
@@ -896,18 +946,18 @@
     if (!cardEl) return false;
 
     const itemId = cardEl.dataset.itemId;
-    const offsets = getRangeOffsetsInCard(cardEl, range);
-    if (!offsets) return false;
+    const anchor = getRangeSelectionAnchor(cardEl, range);
+    if (!anchor) return false;
 
     if (!saved.highlights[itemId]) saved.highlights[itemId] = [];
-    // Remove overlapping highlights in the exact same span to keep clean
     saved.highlights[itemId] = saved.highlights[itemId].filter(
-      (h) => h.end <= offsets.start || h.start >= offsets.end
+      (h) => h.text !== anchor.text || h.prefix !== anchor.prefix
     );
     saved.highlights[itemId].push({
       id: "h" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
-      start: offsets.start,
-      end: offsets.end,
+      text: anchor.text,
+      prefix: anchor.prefix,
+      suffix: anchor.suffix,
       color: colorNum,
     });
     sel.removeAllRanges();
