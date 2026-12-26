@@ -715,6 +715,34 @@ html, body {
   font-weight: 600;
 }
 
+/* Concept Inline SVG Diagram Box */
+.diagram-box {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px 12px 8px;
+  margin-bottom: 12px;
+}
+
+.diagram-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #1e293b;
+  margin-bottom: 7px;
+}
+
+.diagram-svg-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.concept-svg {
+  width: 100%;
+  max-width: 740px;
+  height: auto;
+  display: block;
+}
+
 /* Pharmacology Personal Mnemonics & Key Drug Notes Box */
 .pharm-mnem-box {
   background: #fffdf5;

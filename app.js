@@ -526,11 +526,19 @@
           </ul>`;
       }
     } else {
+      if (item.diagram && item.diagram.svg) {
+        bodyHtml += `
+          <div class="diagram-box blindable-mech">
+            <div class="diagram-title">📊 ${escapeHtml(item.diagram.title)}</div>
+            <div class="diagram-svg-wrap">${item.diagram.svg}</div>
+          </div>`;
+      }
       bodyHtml += `<div class="summary-box blindable-mech">${formatReadableList(item.summary)}</div>`;
       if (item.mnemonics && item.mnemonics.length) {
+        const hdr = item.type === "prev" ? "💡 시험 핵심 정리 & 검수된 암기법" : "💡 핵심 약물 정리 & 내 암기법";
         bodyHtml += `
           <div class="pharm-mnem-box">
-            <div class="pharm-mnem-header">💡 핵심 약물 정리 & 내 암기법 (${item.mnemonics.length})</div>
+            <div class="pharm-mnem-header">${hdr} (${item.mnemonics.length})</div>
             <ul class="pharm-mnem-list">
               ${item.mnemonics
                 .map(
@@ -752,7 +760,7 @@
         if (!node.nodeValue || !node.nodeValue.length) return NodeFilter.FILTER_REJECT;
         const p = node.parentElement;
         if (!p) return NodeFilter.FILTER_REJECT;
-        if (p.closest("button, textarea, input, select, .card-check-group, .cross-links-box")) {
+        if (p.closest("button, textarea, input, select, svg, .card-check-group, .cross-links-box")) {
           return NodeFilter.FILTER_REJECT;
         }
         return NodeFilter.FILTER_ACCEPT;
