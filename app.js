@@ -4,6 +4,7 @@
     pharmacology: [],
     km_herbs: [],
     preventive: [],
+    test_methods: [],
     meta: {},
   };
   const STORAGE_KEY = "pharma_master_note_state_v1";
@@ -32,7 +33,7 @@
   // Build fast ID -> item index
   const ITEM_MAP = new Map();
   function indexItems() {
-    [...DATA.integrated, ...DATA.pharmacology, ...DATA.km_herbs, ...DATA.preventive].forEach((item) => {
+    [...DATA.integrated, ...DATA.pharmacology, ...DATA.km_herbs, ...DATA.preventive, ...(DATA.test_methods || [])].forEach((item) => {
       ITEM_MAP.set(item.id, item);
     });
   }
@@ -68,7 +69,7 @@
   }
 
   function getAllItems() {
-    return [...DATA.integrated, ...DATA.pharmacology, ...DATA.km_herbs, ...DATA.preventive];
+    return [...DATA.integrated, ...DATA.pharmacology, ...DATA.km_herbs, ...DATA.preventive, ...(DATA.test_methods || [])];
   }
 
   function findItemById(id) {
@@ -223,6 +224,7 @@
     $("countPharm").textContent = DATA.pharmacology.length;
     $("countKm").textContent = DATA.km_herbs.length;
     $("countPrev").textContent = DATA.preventive.length;
+    if ($("countTests")) $("countTests").textContent = (DATA.test_methods || []).length;
 
     let c1 = 0, c2 = 0, c3 = 0, any = 0;
     for (const item of getAllItems()) {
@@ -270,6 +272,7 @@
     if (currentTab === "pharmacology") return DATA.pharmacology;
     if (currentTab === "km_herbs") return DATA.km_herbs;
     if (currentTab === "preventive") return DATA.preventive;
+    if (currentTab === "test_methods") return DATA.test_methods || [];
     if (currentTab === "checked") {
       return getAllItems().filter((x) => getChecks(x.id).length > 0 || itemHasAnyQCheck(x));
     }
@@ -472,6 +475,8 @@
         ? "badge-pharm"
         : item.type === "km"
         ? "badge-km"
+        : item.type === "test"
+        ? "badge-test"
         : "badge-prev";
 
     let bodyHtml = "";
@@ -1001,6 +1006,7 @@
       pharmacology: "💊 약물학 개념관",
       km_herbs: "🌿 한방약리 약재·개념관",
       preventive: "🛡️ 예방약학 개념관",
+      test_methods: "🧪 시험법 총정리",
       checked: "🔖 체크 1·2·3 모아보기",
       highlighted: "🖍️ 형광펜 모아보기",
     };
@@ -1030,6 +1036,7 @@
       pharm: "💊 약물학 연결",
       km: "🌿 한방약리 연결",
       prev: "🛡️ 예방약학 연결",
+      test: "🧪 시험법 연결",
     };
     $("peekTypeBadge").textContent = badgeMap[item.type] || "연결 카드";
 
@@ -1041,6 +1048,8 @@
           ? "pharmacology"
           : item.type === "km"
           ? "km_herbs"
+          : item.type === "test"
+          ? "test_methods"
           : "preventive";
       currentTab = targetTab;
       currentCat = "ALL";

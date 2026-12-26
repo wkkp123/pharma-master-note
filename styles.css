@@ -471,6 +471,7 @@ html, body {
 .card-type-pharm { border-left-color: var(--pharm-primary); }
 .card-type-km { border-left-color: var(--km-primary); }
 .card-type-prev { border-left-color: var(--prev-primary); }
+.card-type-test { border-left-color: #7c3aed; }
 
 .concept-card.highlight-flash {
   box-shadow: 0 0 0 3px #6366f1, var(--shadow-md);
@@ -512,6 +513,7 @@ html, body {
 .badge-pharm { background: var(--pharm-bg); color: var(--pharm-primary); border: 1px solid var(--pharm-border); }
 .badge-km { background: var(--km-bg); color: var(--km-primary); border: 1px solid var(--km-border); }
 .badge-prev { background: var(--prev-bg); color: var(--prev-primary); border: 1px solid var(--prev-border); }
+.badge-test { background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe; }
 
 /* Check 1/2/3 & Memo Buttons */
 .card-check-group {
